@@ -3,38 +3,59 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101418">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<title>Моя музыка</title>
+<title>W-Werox</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>Моя музыка</h1>
-  <nav>
-    <button data-tab="lib" class="on">Библиотека</button>
-    <button data-tab="pl">Плейлисты</button>
-  </nav>
-</header>
+<div id="island" class="off">
+  <div id="islandRow">
+    <button id="cover" aria-label="Развернуть плеер"><span class="eq"><i></i><i></i><i></i></span></button>
+    <div id="info"><div id="now"></div><div id="nowSub"></div></div>
+    <button id="prev" aria-label="Назад">⏮&#xFE0E;</button>
+    <button id="play" aria-label="Играть или пауза">▶&#xFE0E;</button>
+    <button id="next" aria-label="Дальше">⏭&#xFE0E;</button>
+  </div>
+  <div id="more"><div>
+    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка">
+    <div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+    <div class="extra"><button id="shuffle">Перемешать</button><button id="likeNow" aria-label="Лайк">♡</button><button id="repeat">Повтор</button></div>
+  </div></div>
+  <div id="bar"><i id="fill"></i></div>
+</div>
+
+<header><div class="logo">W-Werox</div><p>Твоя музыка. Твой вайб.</p></header>
 <main>
-  <section id="lib">
+  <section id="lib" class="tab">
     <div class="bar">
-      <label class="btn">+ Файлы<input id="files" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.flac,.wav" multiple hidden></label>
+      <label class="btn accent">+ Музыка<input id="files" type="file" accept="audio/*" multiple hidden></label>
       <button class="btn" id="addLink">+ Ссылка</button>
     </div>
-    <input id="search" type="search" placeholder="Поиск">
+    <input id="search" type="search" placeholder="Фильтр по библиотеке">
+    <div id="chips"></div>
     <ul id="tracks"></ul>
   </section>
-  <section id="pl" hidden>
+  <section id="rec" class="tab" hidden>
+    <div class="hero"><h2>Для вас</h2><p id="taste"></p><button class="btn" id="mix">▶&#xFE0E; Умный микс</button></div>
+    <ul id="recs"></ul>
+  </section>
+  <section id="find" class="tab" hidden>
+    <h2>Поиск песен</h2>
+    <input id="query" type="search" placeholder="Исполнитель или название">
+    <div class="bar"><button class="btn spotify" id="goSpotify">Искать в Spotify</button><button class="btn sc" id="goSc">Искать в SoundCloud</button></div>
+    <p class="hint">Результаты откроются в сервисе. Чтобы сохранить трек, нажмите там «Поделиться» и выберите W-Werox. Нужны интернет и доступ к сервису.</p>
+    <h3 id="foundTitle" hidden>В вашей библиотеке</h3>
+    <ul id="found"></ul>
+  </section>
+  <section id="pl" class="tab" hidden>
     <div class="bar">
-      <button class="btn" id="newPl">+ Плейлист</button>
+      <button class="btn accent" id="newPl">+ Плейлист</button>
       <label class="btn">Импорт<input id="importPl" type="file" accept=".txt,.json" hidden></label>
     </div>
     <ul id="playlists"></ul>
     <div id="plView" hidden>
       <h2 id="plName"></h2>
       <div class="bar">
-        <button class="btn" id="playPl">▶ Слушать</button>
+        <button class="btn accent" id="playPl">▶&#xFE0E; Слушать</button>
         <button class="btn" id="sharePl">Поделиться</button>
         <button class="btn" id="delPl">Удалить</button>
       </div>
@@ -42,19 +63,15 @@
     </div>
   </section>
 </main>
-<footer>
-  <div id="now">Ничего не играет</div>
-  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка">
-  <div class="controls">
-    <button id="shuffle" aria-label="Перемешать">🔀</button>
-    <button id="prev" aria-label="Назад">⏮</button>
-    <button id="play" aria-label="Играть или пауза">▶</button>
-    <button id="next" aria-label="Дальше">⏭</button>
-    <button id="repeat" aria-label="Повтор">🔁</button>
-  </div>
-  <audio id="audio" preload="auto"></audio>
-</footer>
-<dialog id="menu"><h3 id="menuTitle"></h3><div id="menuItems"></div><form method="dialog"><button class="btn">Закрыть</button></form></dialog>
+<nav>
+  <button data-tab="lib" class="on"><b>♫</b>Музыка</button>
+  <button data-tab="rec"><b>✦</b>Для вас</button>
+  <button data-tab="find"><b>⌕</b>Поиск</button>
+  <button data-tab="pl"><b>☰</b>Плейлисты</button>
+</nav>
+<div id="toast" role="status"></div>
+<audio id="audio" preload="auto"></audio>
+<dialog id="menu"><h3 id="menuTitle"></h3><div id="menuItems"></div><form method="dialog"><button class="btn wide">Закрыть</button></form></dialog>
 <script src="app.js"></script>
 </body>
 </html>

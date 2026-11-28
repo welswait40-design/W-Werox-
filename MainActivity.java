@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.webkit.*;
 import android.widget.Toast;
+import org.json.JSONObject;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -19,12 +20,21 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private String playlistText;
+    private String sharedText;
+    private boolean pageReady;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
         setContentView(web);
+        getWindow().setStatusBarColor(0xFF0B0B14);
+        getWindow().setNavigationBarColor(0xFF0B0B14);
+        web.setBackgroundColor(0xFF0B0B14);
+        // Кнопки системного плеера передаются в интерфейс
+        PlayerService.controller = (command, seconds) -> web.post(() ->
+                web.evaluateJavascript("window.nativeCmd && window.nativeCmd('" + command + "'," + seconds + ")", null));
+        if (state == null) readShared(getIntent());
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -82,6 +92,26 @@ public class MainActivity extends Activity {
         web.loadUrl("https://" + HOST + "/index.html");
     }
 
+    // «Поделиться» из Spotify или SoundCloud
+    private void readShared(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+    }
+
+    private void deliverShared() {
+        if (!pageReady || sharedText == null) return;
+        web.evaluateJavascript("window.receiveShared(" + JSONObject.quote(sharedText) + ")", null);
+        sharedText = null;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        readShared(intent);
+        deliverShared();
+    }
+
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         if (request == PICK && fileCallback != null) {
@@ -106,11 +136,27 @@ public class MainActivity extends Activity {
 
     private class Bridge {
         @JavascriptInterface
-        public void playing() {
+        public void ready() {
+            runOnUiThread(() -> { pageReady = true; deliverShared(); });
+        }
+        @JavascriptInterface
+        public void update(String title, String subtitle, boolean playing, double position, double duration) {
             runOnUiThread(() -> {
-                try { startForegroundService(new Intent(MainActivity.this, PlayerService.class)); }
-                catch (Exception ignored) { }
+                PlayerService.title = title;
+                PlayerService.subtitle = subtitle;
+                PlayerService.playing = playing;
+                PlayerService.positionMs = (long) (position * 1000);
+                PlayerService.durationMs = (long) (duration * 1000);
+                if (PlayerService.instance != null) PlayerService.instance.refresh();
+                else if (playing) {
+                    try { startForegroundService(new Intent(MainActivity.this, PlayerService.class)); }
+                    catch (Exception ignored) { }
+                }
             });
+        }
+        @JavascriptInterface
+        public void stop() {
+            runOnUiThread(() -> stopService(new Intent(MainActivity.this, PlayerService.class)));
         }
         @JavascriptInterface
         public void savePlaylist(String text) {
@@ -129,6 +175,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        PlayerService.controller = null;
         stopService(new Intent(this, PlayerService.class));
         web.destroy();
         super.onDestroy();
