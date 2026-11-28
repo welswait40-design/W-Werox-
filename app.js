@@ -25,7 +25,7 @@ const savePl = p => req(store('playlists', 'readwrite').put(p));
 function checkLink(s) {
   try {
     const u = new URL(s.trim());
-    const ok = ['open.spotify.com', 'soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com', 'on.soundcloud.com'];
+    const ok = ['open.spotify.com', 'soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com', 'on.soundcloud.com', 'music.youtube.com'];
     return u.protocol === 'https:' && ok.includes(u.hostname) ? u.href : null;
   } catch { return null; }
 }
@@ -402,6 +402,7 @@ function searchService(base) {
 }
 $('goSpotify').onclick = () => searchService(q => 'https://open.spotify.com/search/' + q);
 $('goSc').onclick = () => searchService(q => 'https://soundcloud.com/search?q=' + q);
+$('goYt').onclick = () => searchService(q => 'https://music.youtube.com/search?q=' + q);
 $('mix').onclick = () => {
   const ids = smartMix();
   if (!ids.length) return alert('Добавьте аудиофайлы в библиотеку.');
@@ -414,18 +415,19 @@ async function addLinkTrack(link, title) {
   await saveTrack(t); tracks.push(t); render(); toast('Ссылка сохранена. Жанр можно выбрать через ⋯');
 }
 $('addLink').onclick = () => {
-  const raw = prompt('Ссылка на Spotify или SoundCloud:'); if (!raw) return;
+  const raw = prompt('Ссылка на Spotify, SoundCloud или YouTube Music:'); if (!raw) return;
   const link = checkLink(raw);
-  if (!link) return alert('Нужна ссылка вида https://open.spotify.com/… или https://soundcloud.com/…');
+  if (!link) return alert('Нужна ссылка Spotify, SoundCloud или YouTube Music, начинающаяся с https://');
   addLinkTrack(link, (prompt('Исполнитель - название:') || '').trim() || link);
 };
+const serviceName = link => link.includes('spotify.com') ? 'Spotify' : link.includes('music.youtube.com') ? 'YouTube Music' : 'SoundCloud';
 // Ссылка, которой поделились из другого приложения
 window.receiveShared = text => {
   const found = String(text).match(/https:\/\/\S+/);
   const link = found && checkLink(found[0]);
-  if (!link) return toast('Поддерживаются только ссылки Spotify и SoundCloud');
+  if (!link) return toast('Поддерживаются ссылки Spotify, SoundCloud и YouTube Music');
   const title = String(text).replace(found[0], '').trim().slice(0, 150);
-  addLinkTrack(link, title || (link.includes('spotify') ? 'Трек из Spotify' : 'Трек из SoundCloud'));
+  addLinkTrack(link, title || 'Трек из ' + serviceName(link));
 };
 
 /* ---------- Плейлисты и обмен ---------- */
