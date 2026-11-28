@@ -6,13 +6,21 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.webkit.*;
 import android.widget.Toast;
 import org.json.JSONObject;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
@@ -49,6 +57,10 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if (!HOST.equals(u.getHost())) return null;
+                if ("/download/file".equals(u.getPath())) {
+                    try { return new WebResourceResponse("application/octet-stream", null, new FileInputStream(downloadFile())); }
+                    catch (IOException e) { return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null); }
+                }
                 String name = u.getLastPathSegment();
                 if (name == null) name = "index.html";
                 String type = name.endsWith(".html") ? "text/html"
@@ -66,7 +78,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 if (HOST.equals(r.getUrl().getHost())) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); }
-                catch (Exception e) { toast("Не удалось открыть ссылку"); }
+                catch (Exception e) { toast(tr("Could not open the link", "Не удалось открыть ссылку")); }
                 return true;
             }
         });
@@ -76,10 +88,11 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = cb;
-                boolean audio = Arrays.toString(p.getAcceptTypes()).contains("audio");
+                String accept = Arrays.toString(p.getAcceptTypes());
+                boolean audio = accept.contains("audio");
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType(audio ? "audio/*" : "*/*")
+                        .setType(audio ? "audio/*" : accept.contains("image") ? "image/*" : "*/*")
                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, audio);
                 try { startActivityForResult(i, PICK); }
                 catch (Exception e) { fileCallback = null; return false; }
@@ -92,7 +105,64 @@ public class MainActivity extends Activity {
         web.loadUrl("https://" + HOST + "/index.html");
     }
 
-    // «Поделиться» из Spotify или SoundCloud
+    private static String tr(String en, String ru) { return PlayerService.english ? en : ru; }
+
+    private File downloadFile() { return new File(getCacheDir(), "download.tmp"); }
+
+    // Только обычные аудиофайлы. Адреса музыкальных сервисов запрещены, в том числе после переадресации
+    private static boolean isServiceHost(String host) {
+        String h = host.toLowerCase(Locale.ROOT).replaceAll("\\.$", "");
+        for (String d : new String[]{"spotify.com", "spotify.link", "scdn.co", "spotifycdn.com", "soundcloud.com",
+                "sndcdn.com", "youtube.com", "youtu.be", "googlevideo.com"})
+            if (h.equals(d) || h.endsWith("." + d)) return true;
+        return false;
+    }
+
+    private String fetchAudio(String address) throws Exception {
+        URL url = new URL(address);
+        for (int hop = 0; hop < 6; hop++) {
+            if (!"https".equals(url.getProtocol())) throw new IOException(tr("A secure https:// link is required", "Нужна защищённая ссылка https://"));
+            if (isServiceHost(url.getHost())) throw new IOException(tr("Downloading from this service is not supported.", "Из этого сервиса скачивать нельзя."));
+            HttpURLConnection c = (HttpURLConnection) url.openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            try {
+                int code = c.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String next = c.getHeaderField("Location");
+                    if (next == null) throw new IOException(tr("The site did not return the file.", "Сайт не отдал файл."));
+                    url = new URL(url, next);
+                    continue;
+                }
+                if (code != 200) throw new IOException(tr("The site returned error ", "Сайт ответил ошибкой ") + code);
+                String type = c.getContentType() == null ? "" : c.getContentType().split(";")[0].trim().toLowerCase(Locale.ROOT);
+                boolean audioName = url.getPath().toLowerCase(Locale.ROOT).matches(".*\\.(mp3|m4a|aac|ogg|flac|wav|opus)$");
+                if (!type.startsWith("audio/") && !type.equals("application/ogg")
+                        && !(type.equals("application/octet-stream") && audioName))
+                    throw new IOException(tr("This is not an audio file. A direct file link is required.", "По ссылке не аудиофайл. Нужна прямая ссылка на сам файл."));
+                if (type.contains("mpegurl")) throw new IOException(tr("This is a stream playlist, not an audio file.", "Это плейлист потока, а не аудиофайл."));
+                long total = 0;
+                try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(downloadFile())) {
+                    byte[] buffer = new byte[65536];
+                    for (int n; (n = in.read(buffer)) != -1; ) {
+                        total += n;
+                        if (total > 100L * 1024 * 1024) throw new IOException(tr("The file is larger than 100 MB.", "Файл больше 100 МБ."));
+                        out.write(buffer, 0, n);
+                    }
+                }
+                return type + "|" + url.getHost();
+            } finally { c.disconnect(); }
+        }
+        throw new IOException(tr("Too many redirects.", "Слишком много переадресаций."));
+    }
+
+    private void downloadResult(boolean ok, String info) {
+        runOnUiThread(() -> web.evaluateJavascript(
+                "window.downloadDone(" + ok + "," + JSONObject.quote(info) + ")", null));
+    }
+
+    // «Поделиться» из Spotify, SoundCloud или YouTube Music
     private void readShared(Intent intent) {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
@@ -127,14 +197,51 @@ public class MainActivity extends Activity {
         } else if (request == SAVE && result == RESULT_OK && data != null && playlistText != null) {
             try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
                 out.write(playlistText.getBytes(StandardCharsets.UTF_8));
-                toast("Плейлист сохранён. Отправьте этот файл другу.");
-            } catch (Exception e) { toast("Не удалось сохранить плейлист"); }
+                toast(tr("File saved.", "Файл сохранён."));
+            } catch (Exception e) { toast(tr("Could not save the file", "Не удалось сохранить файл")); }
         }
     }
 
     private void toast(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
 
     private class Bridge {
+        @JavascriptInterface
+        public void download(String address) {
+            new Thread(() -> {
+                try { downloadResult(true, fetchAudio(address)); }
+                catch (Exception e) {
+                    downloadFile().delete();
+                    boolean ours = e.getClass() == IOException.class && e.getMessage() != null;
+                    downloadResult(false, ours ? e.getMessage() : tr("Download failed. Check the link and your connection.", "Не удалось скачать. Проверьте ссылку и интернет."));
+                }
+            }).start();
+        }
+        @JavascriptInterface
+        public void downloadSaved() { downloadFile().delete(); }
+        @JavascriptInterface
+        public void setLanguage(String language) { PlayerService.english = !"ru".equals(language); }
+        @JavascriptInterface
+        public void setTheme(boolean light) {
+            runOnUiThread(() -> {
+                int color = light ? 0xFFF6F4FC : 0xFF0B0B14;
+                getWindow().setStatusBarColor(color);
+                getWindow().setNavigationBarColor(color);
+                int flags = light ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0;
+                getWindow().getDecorView().setSystemUiVisibility(flags);
+                web.setBackgroundColor(color);
+            });
+        }
+        @JavascriptInterface
+        public void setSpeed(float speed) { PlayerService.speed = speed; }
+        @JavascriptInterface
+        public void saveFile(String name, String text) {
+            runOnUiThread(() -> {
+                playlistText = text;
+                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TITLE, name), SAVE);
+            });
+        }
         @JavascriptInterface
         public void ready() {
             runOnUiThread(() -> { pageReady = true; deliverShared(); });

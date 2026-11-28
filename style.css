@@ -55,8 +55,44 @@ nav button.on{background:var(--grad);color:#fff}
 dialog{background:#1a1629;color:var(--text);border:1px solid var(--line);border-radius:24px;width:min(90vw,420px);max-height:80vh}
 dialog[open]{animation:rise .3s var(--spring)}dialog::backdrop{background:#0009}
 #menuItems button{display:block;width:100%;margin:7px 0}
+#sheet{position:fixed;inset:auto 0 0 0;margin:0 auto;width:100%;max-width:640px;max-height:75vh;border-radius:28px 28px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom))}
+#sheet[open]{animation:sheetUp .4s var(--spring)}
+#sheet h3{margin:4px 0;overflow-wrap:anywhere}#sheet p,#sheet small{color:var(--mute)}
+#sheetItems button{display:block;width:100%;margin:8px 0;text-align:left}
+.grip{width:44px;height:5px;border-radius:9px;background:#ffffff40;margin:0 auto 12px}
+@keyframes sheetUp{from{transform:translateY(100%)}}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 @keyframes slide{from{opacity:0;transform:translateX(var(--from,24px))}}
 @keyframes pop{50%{transform:scale(1.45)}}
 @keyframes eq{to{transform:scaleY(1)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- Версия 5: настройки и светлая тема ---------- */
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.by{display:block;color:var(--mute);margin:-8px 0 12px;font-size:12px}
+.ava{flex:none;width:52px;height:52px;padding:0;border-radius:50%;border:2px solid var(--a);background:var(--grad);background-size:cover!important;background-position:center!important;display:grid;place-items:center;font-weight:800;font-size:22px;color:#fff}
+.ava::after{content:attr(data-letter)}.ava.big{width:104px;height:104px;font-size:42px;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:14px 16px;margin:12px 0}.card h3{margin:2px 0 10px}.card small{color:var(--mute)}
+.profile{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}.link{color:var(--a);cursor:pointer}
+select,#nick{background:var(--solid);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:11px 12px;font:inherit}#nick{width:100%;text-align:center}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0}
+.switch{appearance:none;width:52px;height:30px;border-radius:99px;background:#8886;position:relative;transition:.25s;margin:0}.switch::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.3s var(--spring)}.switch:checked{background:var(--grad)}.switch:checked::after{left:25px}
+#accents{display:flex;gap:8px}.dot{width:34px;height:34px;padding:0;border-radius:50%;color:#fff}
+#stats{display:flex;gap:8px}.stat{flex:1;text-align:center}.stat b{display:block;font-size:28px}
+.about{text-align:center}.about .logo{margin:auto}
+nav button{font-size:11px;overflow:hidden}
+:root{--solid:#1a1629}
+:root[data-theme=light]{color-scheme:light;--bg:#f6f4fc;--card:#ffffffd9;--line:#1b123018;--text:#191429;--mute:#625d78;--solid:#fff}
+[data-theme=light] body{background:radial-gradient(circle at 10% 0,#ddd0ff 0,transparent 45%),radial-gradient(circle at 100% 30%,#ffd6ec 0,transparent 40%),var(--bg)}
+[data-theme=light] #island{background:#fffffff5;border-color:#1b12301f;box-shadow:0 12px 32px #4b2e8333}
+[data-theme=light] nav{background:#ffffffd0}[data-theme=light] dialog{background:#fff}[data-theme=light] #toast{background:#191429;color:#fff}
+[data-theme=light] .grip{background:#0003}[data-theme=light] #bar{background:#0000001a}
+.accent,button.active,nav button.on,.spotify,.sc,.yt,#islandRow #play,#islandRow #cover,.art{color:#fff}
+.hero,.hero p,.hero h2{color:#fff}
+
+/* Карточка Telegram-канала */
+.channel{width:100%;display:flex;align-items:center;gap:16px;text-align:left;margin:4px 0 8px;padding:20px;border:0;border-radius:26px;color:#fff;background:linear-gradient(120deg,#229ed9,#7c3aed,#ec4899,#229ed9);background-size:300% 100%;animation:flow 7s linear infinite;box-shadow:0 14px 36px #7c3aed55}
+.ctext{flex:1}.ctext b{display:block;font-size:20px}.ctext small{display:block;margin-top:4px;opacity:.9}
+.channel .eq{height:30px}.channel .eq i{width:5px;animation:eq .8s ease-in-out infinite alternate}
+.arrow{font-size:34px;line-height:1}
+@keyframes flow{to{background-position:300% 0}}

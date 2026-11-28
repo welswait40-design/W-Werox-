@@ -25,6 +25,10 @@ public class PlayerService extends Service {
     static boolean playing;
     static long positionMs;
     static long durationMs;
+    static float speed = 1f;
+    static boolean english = true;
+
+    private static String t(String en, String ru) { return english ? en : ru; }
 
     private MediaSession session;
     private PowerManager.WakeLock lock;
@@ -44,7 +48,7 @@ public class PlayerService extends Service {
         super.onCreate();
         instance = this;
         getSystemService(NotificationManager.class).createNotificationChannel(
-                new NotificationChannel("player", "Плеер", NotificationManager.IMPORTANCE_LOW));
+                new NotificationChannel("player", t("Player", "Плеер"), NotificationManager.IMPORTANCE_LOW));
         lock = getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wwerox:player");
         lock.setReferenceCounted(false);
@@ -82,7 +86,7 @@ public class PlayerService extends Service {
                         | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT
                         | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
                 .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                        positionMs, playing ? 1f : 0f)
+                        positionMs, playing ? speed : 0f)
                 .build());
         // Процессор не должен засыпать только пока играет музыка
         if (playing) lock.acquire();
@@ -109,11 +113,11 @@ public class PlayerService extends Service {
                 .setOnlyAlertOnce(true)
                 .setOngoing(playing)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .addAction(button(android.R.drawable.ic_media_previous, "Назад", "prev"))
+                .addAction(button(android.R.drawable.ic_media_previous, t("Previous", "Назад"), "prev"))
                 .addAction(playing
-                        ? button(android.R.drawable.ic_media_pause, "Пауза", "pause")
-                        : button(android.R.drawable.ic_media_play, "Играть", "play"))
-                .addAction(button(android.R.drawable.ic_media_next, "Дальше", "next"))
+                        ? button(android.R.drawable.ic_media_pause, t("Pause", "Пауза"), "pause")
+                        : button(android.R.drawable.ic_media_play, t("Play", "Играть"), "play"))
+                .addAction(button(android.R.drawable.ic_media_next, t("Next", "Дальше"), "next"))
                 .setStyle(new Notification.MediaStyle()
                         .setMediaSession(session.getSessionToken())
                         .setShowActionsInCompactView(0, 1, 2))

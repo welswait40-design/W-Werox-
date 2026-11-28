@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -23,15 +23,17 @@
   <div id="bar"><i id="fill"></i></div>
 </div>
 
-<header><div class="logo">W-Werox</div><p>Твоя музыка. Твой вайб.</p></header>
+<header><div><div class="logo">W-Werox</div><p>Твоя музыка. Твой вайб.</p><small class="by">by wels wait</small></div><button id="headAva" class="ava" aria-label="Profile"></button></header>
 <main>
   <section id="lib" class="tab">
     <div class="bar">
       <label class="btn accent">+ Музыка<input id="files" type="file" accept="audio/*" multiple hidden></label>
       <button class="btn" id="addLink">+ Ссылка</button>
+      <button class="btn" id="download">⬇&#xFE0E; Скачать файл по ссылке</button>
     </div>
     <input id="search" type="search" placeholder="Фильтр по библиотеке">
     <div id="chips"></div>
+    <div class="bar"><button class="btn" id="playLiked">♥ Слушать любимое</button><select id="sort" aria-label="Sort"><option value="new">Сначала новые</option><option value="title">По названию</option><option value="plays">Чаще слушаю</option></select></div>
     <ul id="tracks"></ul>
   </section>
   <section id="rec" class="tab" hidden>
@@ -39,6 +41,11 @@
     <ul id="recs"></ul>
   </section>
   <section id="find" class="tab" hidden>
+    <button id="channel" class="channel">
+      <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="ctext"><b>Канал W-NEXUS</b><small>Открыть в Telegram</small></span>
+      <span class="arrow" aria-hidden="true">›</span>
+    </button>
     <h2>Поиск песен</h2>
     <input id="query" type="search" placeholder="Исполнитель или название">
     <div class="bar"><button class="btn spotify" id="goSpotify">Искать в Spotify</button><button class="btn sc" id="goSc">Искать в SoundCloud</button><button class="btn yt wide" id="goYt">Искать в YouTube Music</button></div>
@@ -62,14 +69,40 @@
       <ul id="plTracks"></ul>
     </div>
   </section>
+  <section id="set" class="tab" hidden>
+    <h2>Настройки</h2>
+    <div class="card profile">
+      <label class="ava big" id="ava"><input id="avaFile" type="file" accept="image/*" hidden></label>
+      <label class="link">Изменить фото<input id="avaFile2" type="file" accept="image/*" hidden></label>
+      <input id="nick" maxlength="30" placeholder="Ваш ник">
+      <small>Профиль хранится только на этом телефоне</small>
+    </div>
+    <div class="card"><h3>Оформление</h3>
+      <label class="opt"><span>Светлая тема</span><input type="checkbox" id="light" class="switch"></label>
+      <div class="opt"><span>Цвет акцента</span><div id="accents"></div></div>
+      <label class="opt"><span>Язык</span><select id="lang"><option value="en">English</option><option value="ru">Русский</option></select></label>
+    </div>
+    <div class="card"><h3>Плеер</h3>
+      <label class="opt"><span>Таймер сна</span><select id="sleep"><option value="0">Выключен</option><option value="15">15 минут</option><option value="30">30 минут</option><option value="60">60 минут</option><option value="end">В конце трека</option></select></label>
+      <label class="opt"><span>Скорость</span><select id="speed"><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option></select></label>
+    </div>
+    <div class="card"><h3>Статистика</h3><div id="stats"></div></div>
+    <div class="card"><h3>Резервная копия</h3>
+      <div class="bar"><button class="btn accent" id="backup">Сохранить копию</button><label class="btn">Восстановить<input id="restore" type="file" accept=".txt,.json" hidden></label></div>
+      <small>В копии: плейлисты, лайки, жанры, прослушивания и ссылки. Аудиофайлы и профиль не входят.</small>
+    </div>
+    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 5.0</p><b>by wels wait</b></div>
+  </section>
 </main>
 <nav>
   <button data-tab="lib" class="on"><b>♫</b>Музыка</button>
   <button data-tab="rec"><b>✦</b>Для вас</button>
   <button data-tab="find"><b>⌕</b>Поиск</button>
   <button data-tab="pl"><b>☰</b>Плейлисты</button>
+  <button data-tab="set"><b>⚙&#xFE0E;</b>Настройки</button>
 </nav>
 <div id="toast" role="status"></div>
+<dialog id="sheet"><div class="grip"></div><small id="sheetSource"></small><h3 id="sheetTitle"></h3><p>Добавить в…</p><div id="sheetItems"></div><form method="dialog"><button class="btn wide">Только в библиотеку</button></form></dialog>
 <audio id="audio" preload="auto"></audio>
 <dialog id="menu"><h3 id="menuTitle"></h3><div id="menuItems"></div><form method="dialog"><button class="btn wide">Закрыть</button></form></dialog>
 <script src="app.js"></script>

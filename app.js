@@ -1,6 +1,150 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const audio = $('audio');
+/* ---------- Настройки и перевод ---------- */
+const prefs = (() => { try { return JSON.parse(localStorage.getItem('wwerox')) || {}; } catch { return {}; } })();
+const savePrefs = () => { try { localStorage.setItem('wwerox', JSON.stringify(prefs)); } catch {} };
+let lang = prefs.lang === 'ru' ? 'ru' : 'en';
+const EN = {
+ "Канал W-NEXUS": "W-NEXUS channel",
+ "Открыть в Telegram": "Open in Telegram",
+ "Твоя музыка. Твой вайб.": "Your music. Your vibe.",
+ "+ Музыка": "+ Music",
+ "+ Ссылка": "+ Link",
+ "⬇︎ Скачать файл по ссылке": "⬇︎ Download file by link",
+ "Фильтр по библиотеке": "Filter your library",
+ "Для вас": "For you",
+ "▶︎ Умный микс": "▶︎ Smart mix",
+ "Поиск песен": "Find songs",
+ "Исполнитель или название": "Artist or title",
+ "Искать в Spotify": "Search Spotify",
+ "Искать в SoundCloud": "Search SoundCloud",
+ "Искать в YouTube Music": "Search YouTube Music",
+ "Результаты откроются в сервисе. Чтобы сохранить трек, нажмите там «Поделиться» и выберите W-Werox. Нужны интернет и доступ к сервису.": "Results open in the service. To save a track, tap Share there and choose W-Werox. Requires internet and access to the service.",
+ "В вашей библиотеке": "In your library",
+ "+ Плейлист": "+ Playlist",
+ "Импорт": "Import",
+ "▶︎ Слушать": "▶︎ Play",
+ "Поделиться": "Share",
+ "Удалить": "Delete",
+ "Музыка": "Music",
+ "Поиск": "Search",
+ "Плейлисты": "Playlists",
+ "Настройки": "Settings",
+ "Перемешать": "Shuffle",
+ "Повтор": "Repeat",
+ "Добавить в…": "Add to…",
+ "Только в библиотеку": "Library only",
+ "Закрыть": "Close",
+ "Профиль": "Profile",
+ "Изменить фото": "Change photo",
+ "Ваш ник": "Your nickname",
+ "Профиль хранится только на этом телефоне": "The profile is stored only on this phone",
+ "Оформление": "Appearance",
+ "Светлая тема": "Light theme",
+ "Цвет акцента": "Accent color",
+ "Язык": "Language",
+ "Плеер": "Player",
+ "Таймер сна": "Sleep timer",
+ "Выключен": "Off",
+ "15 минут": "15 minutes",
+ "30 минут": "30 minutes",
+ "60 минут": "60 minutes",
+ "В конце трека": "End of track",
+ "Скорость": "Speed",
+ "Статистика": "Statistics",
+ "Резервная копия": "Backup",
+ "Сохранить копию": "Save backup",
+ "Восстановить": "Restore",
+ "В копии: плейлисты, лайки, жанры, прослушивания и ссылки. Аудиофайлы и профиль не входят.": "Includes playlists, likes, genres, play counts and links. Audio files and profile are not included.",
+ "О приложении": "About",
+ "Сортировка": "Sort",
+ "Сначала новые": "Newest first",
+ "По названию": "By title",
+ "Чаще слушаю": "Most played",
+ "♥ Слушать любимое": "♥ Play favorites",
+ "Файл с телефона": "File from phone",
+ "Не удалось сохранить файлов: {0}. Проверьте свободное место.": "Could not save {0} file(s). Check free space.",
+ "Поп": "Pop",
+ "Рэп и хип-хоп": "Rap & Hip-Hop",
+ "Рок": "Rock",
+ "Метал": "Metal",
+ "Электроника": "Electronic",
+ "Инди": "Indie",
+ "Фонк": "Phonk",
+ "Джаз": "Jazz",
+ "Классика": "Classical",
+ "Шансон": "Chanson",
+ "Другое": "Other",
+ "Без жанра": "No genre",
+ "R&B": "R&B",
+ "вам понравилось": "you liked it",
+ "часто слушаете": "you play it often",
+ "знакомый исполнитель": "familiar artist",
+ "ваш жанр": "your genre",
+ "можно попробовать": "worth a try",
+ "Жанр": "Genre",
+ "Исполнитель - название:": "Artist - title:",
+ "Удалить «{0}»?": "Delete “{0}”?",
+ "Здесь нет треков с аудиофайлами.": "There are no tracks with audio files here.",
+ "Для этого нужен интернет.": "This needs an internet connection.",
+ "Добавьте файл с таким же названием, и он привяжется автоматически.": "Add a file with the same name and it will be linked automatically.",
+ "из {0}": "from {0}",
+ "Из {0}": "From {0}",
+ "нет файла": "file missing",
+ "Скачано с {0}": "Downloaded from {0}",
+ "Выбрать жанр": "Set genre",
+ "Переименовать": "Rename",
+ "Добавить в плейлист": "Add to playlist",
+ "Удалить из библиотеки": "Delete from library",
+ "Играть следующим": "Play next",
+ "Трек будет следующим": "Playing next",
+ "Сначала создайте плейлист на вкладке «Плейлисты».": "First create a playlist on the Playlists tab.",
+ "Куда добавить?": "Add where?",
+ "Добавлено в плейлист": "Added to playlist",
+ "Все": "All",
+ "Ничего не найдено": "Nothing found",
+ "Здесь пока тихо. Нажмите «+ Музыка».": "It is quiet here. Tap “+ Music”.",
+ "Ваши жанры: ": "Your genres: ",
+ "Ставьте ♥, слушайте музыку и указывайте жанры, чтобы подборка подстроилась под вас.": "Like tracks, listen and set genres to shape your picks.",
+ "Сначала добавьте музыку в библиотеку.": "Add music to your library first.",
+ "Треков: {0}": "Tracks: {0}",
+ "Создайте первый плейлист.": "Create your first playlist.",
+ "Убрать из плейлиста": "Remove from playlist",
+ "Введите название или исполнителя": "Enter a title or artist",
+ "Добавьте аудиофайлы в библиотеку.": "Add audio files to your library.",
+ "Добавлено в «{0}»": "Added to “{0}”",
+ "+  Новый плейлист": "+  New playlist",
+ "Название плейлиста:": "Playlist name:",
+ "Подождите, файл ещё скачивается": "Please wait, still downloading",
+ "Прямая ссылка на аудиофайл, который вам разрешено скачать (https://…/song.mp3):": "Direct link to an audio file you are allowed to download (https://…/song.mp3):",
+ "Это не ссылка.": "This is not a link.",
+ "Нужна ссылка, начинающаяся с https://": "The link must start with https://",
+ "Из Spotify, SoundCloud и YouTube Music скачивать нельзя. Такую ссылку можно сохранить кнопкой «+ Ссылка».": "Downloading from Spotify, SoundCloud and YouTube Music is not supported. You can save the link with “+ Link”.",
+ "Скачивание работает только в приложении.": "Downloading works only in the app.",
+ "Трек": "Track",
+ "Скачиваю…": "Downloading…",
+ "Не удалось сохранить скачанный файл.": "Could not save the downloaded file.",
+ "Ссылка на Spotify, SoundCloud или YouTube Music:": "Spotify, SoundCloud or YouTube Music link:",
+ "Нужна ссылка Spotify, SoundCloud или YouTube Music, начинающаяся с https://": "Enter a Spotify, SoundCloud or YouTube Music link starting with https://",
+ "Поддерживаются ссылки Spotify, SoundCloud и YouTube Music": "Spotify, SoundCloud and YouTube Music links are supported",
+ "Трек из {0}": "Track from {0}",
+ "Удалить плейлист? Треки останутся в библиотеке.": "Delete this playlist? Tracks stay in your library.",
+ "Не получилось прочитать файл плейлиста.": "Could not read the playlist file.",
+ "Не удалось открыть хранилище. Откройте приложение не в режиме инкогнито.": "Could not open storage.",
+ "Треков": "Tracks",
+ "Лайков": "Likes",
+ "Прослушиваний": "Plays",
+ "Копия восстановлена. Треков обновлено: {0}": "Backup restored. Tracks updated: {0}",
+ "Не получилось прочитать копию.": "Could not read the backup.",
+ "Таймер сна включён": "Sleep timer is on",
+ "Таймер выключил музыку": "Sleep timer paused the music",
+ "Не удалось открыть фото.": "Could not open the photo.",
+ "Любимых треков с файлами пока нет.": "No favorite tracks with files yet."
+};
+const tr = (key, ...v) => ((lang === 'en' && EN[key]) || key).replace(/\{(\d)\}/g, (m, i) => v[i]);
+// Источник хранится по-русски, а показывается на выбранном языке
+const sourceText = s => !s ? '' : s.startsWith('Скачано с ') ? tr('Скачано с {0}', s.slice(10)) : tr(s);
 let db, tracks = [], playlists = [], openPl = null;
 let queue = [], pos = -1, shuffle = false, repeat = false;
 let listened = 0, counted = false, lastTime = 0;
@@ -30,11 +174,12 @@ function checkLink(s) {
   } catch { return null; }
 }
 
-async function addFiles(files) {
+async function addFiles(files, source = 'Файл с телефона') {
   let failed = 0;
+  const saved = [];
   for (const f of files) {
     const tags = await readTags(f).catch(() => ({}));
-    const t = { id: uid(), title: f.name.replace(/\.[^.]+$/, ''), added: Date.now(), ...tags };
+    const t = { id: uid(), title: f.name.replace(/\.[^.]+$/, ''), added: Date.now(), source, ...tags };
     try {
       await new Promise((ok, no) => {
         const tx = db.transaction(['tracks', 'audio'], 'readwrite');
@@ -48,11 +193,12 @@ async function addFiles(files) {
         t.liked = stub.liked; t.genre = t.genre || stub.genre;
         await saveTrack(t); await replaceTrack(stub.id, t.id);
       }
-      tracks.push(t);
+      tracks.push(t); saved.push(t);
     } catch { failed++; }
   }
-  if (failed) alert(`Не удалось сохранить файлов: ${failed}. Проверьте свободное место.`);
+  if (failed) alert(tr('Не удалось сохранить файлов: {0}. Проверьте свободное место.', failed));
   render();
+  return saved;
 }
 const norm = s => s.trim().toLowerCase();
 const saveTrack = t => req(store('tracks', 'readwrite').put(t));
@@ -118,11 +264,11 @@ function score(t, p) {
   return 1 + weight(t) + 8 * (p.genres[t.genre] || 0) / p.total + 4 * (p.artists[artistOf(t)] || 0) / p.total;
 }
 function why(t, p) {
-  if (t.liked) return 'вам понравилось';
-  if ((t.plays || 0) >= 2) return 'часто слушаете';
-  if (p.artists[artistOf(t)]) return 'знакомый исполнитель';
-  if (p.genres[t.genre]) return 'ваш жанр';
-  return 'можно попробовать';
+  if (t.liked) return tr('вам понравилось');
+  if ((t.plays || 0) >= 2) return tr('часто слушаете');
+  if (p.artists[artistOf(t)]) return tr('знакомый исполнитель');
+  if (p.genres[t.genre]) return tr('ваш жанр');
+  return tr('можно попробовать');
 }
 // Случайный порядок, где подходящие треки чаще оказываются выше
 function smartMix() {
@@ -133,12 +279,12 @@ function smartMix() {
 }
 async function toggleLike(t) { t.liked = !t.liked; await saveTrack(t); render(); }
 function pickGenre(t) {
-  showMenu('Жанр', [...GENRES, 'Без жанра'].map(g => [g, async () => {
+  showMenu(tr('Жанр'), [...GENRES, 'Без жанра'].map(g => [tr(g), async () => {
     t.genre = g === 'Без жанра' ? '' : g; await saveTrack(t); render();
   }]));
 }
 async function rename(t) {
-  const n = (prompt('Исполнитель - название:', t.title) || '').trim();
+  const n = (prompt(tr('Исполнитель - название:'), t.title) || '').trim();
   if (n) { t.title = n; await saveTrack(t); render(); }
 }
 let toastTimer;
@@ -156,7 +302,7 @@ async function replaceTrack(oldId, newId) {
 }
 
 async function removeTrack(t) {
-  if (!confirm(`Удалить «${t.title}»?`)) return;
+  if (!confirm(tr('Удалить «{0}»?', t.title))) return;
   await req(store('tracks', 'readwrite').delete(t.id));
   await req(store('audio', 'readwrite').delete(t.id));
   for (const p of playlists) { p.ids = p.ids.filter(i => i !== t.id); await savePl(p); }
@@ -199,6 +345,7 @@ function playAt(i) {
   const start = url => {
     if (queue[pos] !== id || !url) return;
     audio.src = url;
+    audio.playbackRate = Number(prefs.speed) || 1;
     audio.play().catch(() => {});
     listened = 0; counted = false; lastTime = 0;
     showIsland(byId(id));
@@ -208,7 +355,7 @@ function playAt(i) {
 }
 function playList(ids, startId) {
   queue = ids.filter(playable);
-  if (!queue.length) return alert('Здесь нет треков с аудиофайлами.');
+  if (!queue.length) return alert(tr('Здесь нет треков с аудиофайлами.'));
   if (shuffle) {
     for (let i = queue.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [queue[i], queue[j]] = [queue[j], queue[i]]; }
     if (startId) queue = [startId, ...queue.filter(x => x !== startId)];
@@ -224,7 +371,10 @@ $('next').onclick = () => playAt(step(1));
 $('prev').onclick = () => audio.currentTime > 3 ? audio.currentTime = 0 : playAt(step(-1));
 $('shuffle').onclick = e => { shuffle = !shuffle; e.currentTarget.classList.toggle('active', shuffle); };
 $('repeat').onclick = e => { repeat = !repeat; e.currentTarget.classList.toggle('active', repeat); if (pos >= 0) preload(); };
-audio.onended = () => playAt(step(1));
+audio.onended = () => {
+  if (sleepAtEnd) { stopSleep(); return toast(tr('Таймер выключил музыку')); }
+  playAt(step(1));
+};
 audio.onplay = () => { setPlayIcon(); syncNative(); };
 audio.onpause = () => { setPlayIcon(); syncNative(); };
 audio.onseeked = () => { lastTime = audio.currentTime; syncNative(); };
@@ -237,6 +387,7 @@ audio.ontimeupdate = () => {
   // Прослушивание засчитывается после 30 секунд или половины трека (перемотка не считается)
   const d = audio.currentTime - lastTime; lastTime = audio.currentTime;
   if (d > 0 && d < 2) listened += d;
+  checkSleep();
   const t = byId(queue[pos]);
   if (t && !counted && audio.duration && listened >= Math.min(30, audio.duration / 2)) {
     counted = true; t.plays = (t.plays || 0) + 1; saveTrack(t);
@@ -248,7 +399,7 @@ function setPlayIcon() {
   $('play').textContent = audio.paused ? '▶\uFE0E' : '⏸\uFE0E';
   $('island').classList.toggle('is-playing', !audio.paused);
 }
-function subtitle(t) { return [t.artist, t.genre || 'Без жанра'].filter(Boolean).join(' • '); }
+function subtitle(t) { return [t.artist, tr(t.genre || 'Без жанра')].filter(Boolean).join(' • '); }
 function showIsland(t) {
   $('now').textContent = t.title; $('nowSub').textContent = subtitle(t);
   $('island').classList.remove('off'); document.body.classList.add('playing-bar');
@@ -261,6 +412,7 @@ function hideIsland() {
 // Передаём состояние системному плееру Android (шторка и экран блокировки)
 function syncNative() {
   const t = byId(queue[pos]);
+  window.Android?.setSpeed?.(audio.playbackRate);
   if (t && audio.src) window.Android?.update(t.title, subtitle(t), !audio.paused,
     audio.currentTime || 0, isFinite(audio.duration) ? audio.duration : 0);
 }
@@ -301,7 +453,7 @@ function showMenu(title, items) {
   $('menu').showModal();
 }
 function openExternal(url) {
-  if (!navigator.onLine) return alert('Для этого нужен интернет.');
+  if (!navigator.onLine) return alert(tr('Для этого нужен интернет.'));
   window.open(url, '_blank', 'noopener');
 }
 function hue(text) { let h = 0; for (const c of text) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
@@ -313,23 +465,24 @@ function row(t, listIds, extra = [], note, i = 0) {
   art.style.background = `linear-gradient(135deg,hsl(${hue(t.title)} 65% 52%),hsl(${(hue(t.title) + 60) % 360} 65% 34%))`;
   const main = el('button', '', 'main', () => {
     if (t.link) openExternal(t.link);
-    else if (t.missing) alert('Добавьте файл с таким же названием, и он привяжется автоматически.');
+    else if (t.missing) alert(tr('Добавьте файл с таким же названием, и он привяжется автоматически.'));
     else playList(listIds, t.id);
   });
-  const info = [t.genre || 'Без жанра', t.link ? 'ссылка' : t.missing ? 'нет файла' : '', note].filter(Boolean).join(' • ');
+  const from = t.link ? tr('из {0}', serviceName(t.link)) : sourceText(t.source);
+  const info = [from, tr(t.genre || 'Без жанра'), t.missing ? tr('нет файла') : '', note].filter(Boolean).join(' • ');
   main.append(el('span', t.title), el('small', info));
   li.append(art, main,
     el('button', t.liked ? '♥' : '♡', 'heart' + (t.liked ? ' liked' : ''), () => toggleLike(t)),
     el('button', '⋯', '', () => showMenu(t.title, [
-      ['Выбрать жанр', () => pickGenre(t)], ['Переименовать', () => rename(t)],
-      ['Добавить в плейлист', () => addToPlaylist(t)], ...extra, ['Удалить из библиотеки', () => removeTrack(t)]])));
+      ['Играть следующим', () => playNext(t)], ['Выбрать жанр', () => pickGenre(t)], ['Переименовать', () => rename(t)],
+      ['Добавить в плейлист', () => addToPlaylist(t)], ...extra, ['Удалить из библиотеки', () => removeTrack(t)]].map(([label, fn]) => [tr(label), fn]))));
   return li;
 }
 async function addToPlaylist(t) {
-  if (!playlists.length) return alert('Сначала создайте плейлист на вкладке «Плейлисты».');
-  showMenu('Куда добавить?', playlists.map(p => [p.name, async () => {
+  if (!playlists.length) return alert(tr('Сначала создайте плейлист на вкладке «Плейлисты».'));
+  showMenu(tr('Куда добавить?'), playlists.map(p => [p.name, async () => {
     if (!p.ids.includes(t.id)) { p.ids.push(t.id); await savePl(p); render(); }
-    toast('Добавлено в плейлист');
+    toast(tr('Добавлено в плейлист'));
   }]));
 }
 const empty = text => el('li', text, 'empty');
@@ -339,19 +492,23 @@ function render() {
   const used = [...new Set(tracks.map(t => t.genre).filter(Boolean))];
   if (genreFilter && !used.includes(genreFilter)) genreFilter = '';
   $('chips').replaceChildren(...(used.length ? ['', ...used] : []).map(g =>
-    el('button', g || 'Все', g === genreFilter ? 'active' : '', () => { genreFilter = g; render(); })));
+    el('button', tr(g || 'Все'), g === genreFilter ? 'active' : '', () => { genreFilter = g; render(); })));
   const shown = tracks.filter(t => norm(t.title).includes(q) && (!genreFilter || t.genre === genreFilter));
-  const shownIds = genreFilter ? shown.map(t => t.id) : all;
+  if (prefs.sort === 'title') shown.sort((a, b) => a.title.localeCompare(b.title));
+  else if (prefs.sort === 'plays') shown.sort((a, b) => (b.plays || 0) - (a.plays || 0));
+  else shown.sort((a, b) => b.added - a.added);
+  const shownIds = q ? all : shown.map(t => t.id);
   $('tracks').replaceChildren(...shown.map((t, i) => row(t, shownIds, [], '', i)));
-  if (!shown.length) $('tracks').append(empty(tracks.length ? 'Ничего не найдено' : 'Здесь пока тихо. Нажмите «+ Музыка».'));
+  if (!shown.length) $('tracks').append(empty(tr(tracks.length ? 'Ничего не найдено' : 'Здесь пока тихо. Нажмите «+ Музыка».')));
 
+  renderStats();
   const p = profile();
   const top = Object.entries(p.genres).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
-  $('taste').textContent = top.length ? 'Ваши жанры: ' + top.join(', ')
-    : 'Ставьте ♥, слушайте музыку и указывайте жанры, чтобы подборка подстроилась под вас.';
+  $('taste').textContent = top.length ? tr('Ваши жанры: ') + top.map(g => tr(g)).join(', ')
+    : tr('Ставьте ♥, слушайте музыку и указывайте жанры, чтобы подборка подстроилась под вас.');
   const best = [...tracks].sort((a, b) => score(b, p) - score(a, p)).slice(0, 20), bestIds = best.map(t => t.id);
   $('recs').replaceChildren(...best.map((t, i) => row(t, bestIds, [], why(t, p), i)));
-  if (!best.length) $('recs').append(empty('Сначала добавьте музыку в библиотеку.'));
+  if (!best.length) $('recs').append(empty(tr('Сначала добавьте музыку в библиотеку.')));
 
   const fq = norm($('query').value);
   const mine = fq ? tracks.filter(t => norm(`${t.title} ${t.artist || ''} ${t.genre || ''}`).includes(fq)) : [];
@@ -362,17 +519,17 @@ function render() {
     const li = document.createElement('li');
     li.style.setProperty('--i', Math.min(i, 10));
     const b = el('button', '', 'main', () => { openPl = pl.id; render(); });
-    b.append(el('span', pl.name), el('small', `Треков: ${pl.ids.length}`));
+    b.append(el('span', pl.name), el('small', tr('Треков: {0}', pl.ids.length)));
     li.append(el('div', '☰', 'art accent'), b);
     return li;
   }));
-  if (!playlists.length) $('playlists').append(empty('Создайте первый плейлист.'));
+  if (!playlists.length) $('playlists').append(empty(tr('Создайте первый плейлист.')));
   const cur = playlists.find(x => x.id === openPl);
   $('plView').hidden = !cur;
   if (cur) {
     $('plName').textContent = cur.name;
     $('plTracks').replaceChildren(...cur.ids.map(byId).filter(Boolean).map((t, i) => row(t, cur.ids, [
-      ['Убрать из плейлиста', async () => { cur.ids = cur.ids.filter(x => x !== t.id); await savePl(cur); render(); }]], '', i)));
+      [tr('Убрать из плейлиста'), async () => { cur.ids = cur.ids.filter(x => x !== t.id); await savePl(cur); render(); }]], '', i)));
   }
   const now = byId(queue[pos]);
   if (now) {
@@ -397,37 +554,89 @@ $('search').oninput = render;
 $('query').oninput = render;
 function searchService(base) {
   const q = $('query').value.trim();
-  if (!q) return toast('Введите название или исполнителя');
+  if (!q) return toast(tr('Введите название или исполнителя'));
   openExternal(base(encodeURIComponent(q)));
 }
+$('channel').onclick = () => openExternal('https://t.me/soundcloud_youtube_music_bot');
 $('goSpotify').onclick = () => searchService(q => 'https://open.spotify.com/search/' + q);
 $('goSc').onclick = () => searchService(q => 'https://soundcloud.com/search?q=' + q);
 $('goYt').onclick = () => searchService(q => 'https://music.youtube.com/search?q=' + q);
 $('mix').onclick = () => {
   const ids = smartMix();
-  if (!ids.length) return alert('Добавьте аудиофайлы в библиотеку.');
+  if (!ids.length) return alert(tr('Добавьте аудиофайлы в библиотеку.'));
   shuffle = false; $('shuffle').classList.remove('active'); playList(ids);
 };
 $('files').onchange = async e => { await addFiles([...e.target.files]); e.target.value = ''; };
 async function addLinkTrack(link, title) {
-  if (tracks.some(t => t.link === link)) return toast('Эта ссылка уже есть в библиотеке');
-  const t = { id: uid(), title, link, added: Date.now() };
-  await saveTrack(t); tracks.push(t); render(); toast('Ссылка сохранена. Жанр можно выбрать через ⋯');
+  let t = tracks.find(x => x.link === link);
+  if (!t) {
+    t = { id: uid(), title, link, added: Date.now() };
+    await saveTrack(t); tracks.push(t); render();
+  }
+  showSheet(t);
 }
+// Шторка выбора плейлиста. Трек уже в библиотеке, поэтому закрытие ничего не теряет
+function showSheet(t) {
+  $('sheetTitle').textContent = t.title;
+  $('sheetSource').textContent = t.link ? tr('Из {0}', serviceName(t.link)) : sourceText(t.source);
+  const put = async p => {
+    if (!p.ids.includes(t.id)) { p.ids.push(t.id); await savePl(p); render(); }
+    $('sheet').close(); toast(tr('Добавлено в «{0}»', p.name));
+  };
+  $('sheetItems').replaceChildren(
+    ...playlists.map(p => el('button', '☰  ' + p.name, '', () => put(p))),
+    el('button', tr('+  Новый плейлист'), 'accent', async () => {
+      const name = (prompt(tr('Название плейлиста:')) || '').trim(); if (!name) return;
+      const p = { id: uid(), name, ids: [] };
+      playlists.push(p); await put(p);
+    }));
+  if (!$('sheet').open) $('sheet').showModal();
+}
+
+/* ---------- Скачивание аудиофайла по прямой ссылке ---------- */
+const SERVICE_HOSTS = /(^|\.)(spotify\.com|spotify\.link|scdn\.co|spotifycdn\.com|soundcloud\.com|sndcdn\.com|youtube\.com|youtu\.be|googlevideo\.com)$/i;
+let downloadName = null;
+$('download').onclick = () => {
+  if (downloadName) return toast(tr('Подождите, файл ещё скачивается'));
+  const raw = (prompt(tr('Прямая ссылка на аудиофайл, который вам разрешено скачать (https://…/song.mp3):')) || '').trim();
+  if (!raw) return;
+  let u; try { u = new URL(raw); } catch { return alert(tr('Это не ссылка.')); }
+  if (u.protocol !== 'https:') return alert(tr('Нужна ссылка, начинающаяся с https://'));
+  if (SERVICE_HOSTS.test(u.hostname.replace(/\.$/, '')))
+    return alert(tr('Из Spotify, SoundCloud и YouTube Music скачивать нельзя. Такую ссылку можно сохранить кнопкой «+ Ссылка».'));
+  if (!window.Android?.download) return alert(tr('Скачивание работает только в приложении.'));
+  let name = u.pathname.split('/').pop();
+  try { name = decodeURIComponent(name); } catch {}
+  downloadName = name || tr('Трек');
+  toast(tr('Скачиваю…'));
+  window.Android.download(u.href);
+};
+window.downloadDone = async (ok, info) => {
+  const name = downloadName; downloadName = null;
+  if (!ok) return alert(info);
+  try {
+    const res = await fetch('/download/file');
+    if (!res.ok) throw 0;
+    const blob = await res.blob();
+    const [t] = await addFiles([new File([blob], name, { type: info.split('|')[0] })], 'Скачано с ' + info.split('|')[1]);
+    if (t) showSheet(t);
+  } catch { alert(tr('Не удалось сохранить скачанный файл.')); }
+  window.Android.downloadSaved();
+};
 $('addLink').onclick = () => {
-  const raw = prompt('Ссылка на Spotify, SoundCloud или YouTube Music:'); if (!raw) return;
+  const raw = prompt(tr('Ссылка на Spotify, SoundCloud или YouTube Music:')); if (!raw) return;
   const link = checkLink(raw);
-  if (!link) return alert('Нужна ссылка Spotify, SoundCloud или YouTube Music, начинающаяся с https://');
-  addLinkTrack(link, (prompt('Исполнитель - название:') || '').trim() || link);
+  if (!link) return alert(tr('Нужна ссылка Spotify, SoundCloud или YouTube Music, начинающаяся с https://'));
+  addLinkTrack(link, (prompt(tr('Исполнитель - название:')) || '').trim() || link);
 };
 const serviceName = link => link.includes('spotify.com') ? 'Spotify' : link.includes('music.youtube.com') ? 'YouTube Music' : 'SoundCloud';
 // Ссылка, которой поделились из другого приложения
 window.receiveShared = text => {
   const found = String(text).match(/https:\/\/\S+/);
   const link = found && checkLink(found[0]);
-  if (!link) return toast('Поддерживаются ссылки Spotify, SoundCloud и YouTube Music');
+  if (!link) return toast(tr('Поддерживаются ссылки Spotify, SoundCloud и YouTube Music'));
   const title = String(text).replace(found[0], '').trim().slice(0, 150);
-  addLinkTrack(link, title || 'Трек из ' + serviceName(link));
+  addLinkTrack(link, title || tr('Трек из {0}', serviceName(link)));
 };
 
 /* ---------- Плейлисты и обмен ---------- */
@@ -435,10 +644,10 @@ async function createPl(name, ids = []) {
   const p = { id: uid(), name, ids };
   await savePl(p); playlists.push(p); openPl = p.id; render();
 }
-$('newPl').onclick = () => { const n = (prompt('Название плейлиста:') || '').trim(); if (n) createPl(n); };
+$('newPl').onclick = () => { const n = (prompt(tr('Название плейлиста:')) || '').trim(); if (n) createPl(n); };
 $('playPl').onclick = () => playList(playlists.find(p => p.id === openPl).ids);
 $('delPl').onclick = async () => {
-  if (!confirm('Удалить плейлист? Треки останутся в библиотеке.')) return;
+  if (!confirm(tr('Удалить плейлист? Треки останутся в библиотеке.'))) return;
   await req(store('playlists', 'readwrite').delete(openPl));
   playlists = playlists.filter(p => p.id !== openPl); openPl = null; render();
 };
@@ -470,9 +679,148 @@ $('importPl').onchange = async e => {
       if (!ids.includes(t.id)) ids.push(t.id);
     }
     await createPl(data.name, ids);
-  } catch { alert('Не получилось прочитать файл плейлиста.'); }
+  } catch { alert(tr('Не получилось прочитать файл плейлиста.')); }
   e.target.value = '';
 };
+
+/* ---------- Новые функции ---------- */
+function playNext(t) {
+  if (!playable(t.id)) return alert(tr('Здесь нет треков с аудиофайлами.'));
+  if (pos < 0) return playList([t.id], t.id);
+  if (queue[pos] === t.id) return;
+  const old = queue.indexOf(t.id);
+  if (old >= 0) { queue.splice(old, 1); if (old < pos) pos--; }
+  queue.splice(pos + 1, 0, t.id); preload(); toast(tr('Трек будет следующим'));
+}
+let sleepAt = 0, sleepAtEnd = false;
+function stopSleep() { sleepAt = 0; sleepAtEnd = false; $('sleep').value = '0'; }
+function checkSleep() {
+  if (sleepAt && Date.now() >= sleepAt) { stopSleep(); audio.pause(); toast(tr('Таймер выключил музыку')); }
+}
+setInterval(checkSleep, 5000);
+$('sleep').onchange = e => {
+  const v = e.target.value;
+  sleepAtEnd = v === 'end'; sleepAt = Number(v) > 0 ? Date.now() + v * 60000 : 0;
+  if (v !== '0') toast(tr('Таймер сна включён'));
+};
+function renderStats() {
+  const items = [['Треков', tracks.length], ['Лайков', tracks.filter(t => t.liked).length],
+    ['Прослушиваний', tracks.reduce((n, t) => n + (t.plays || 0), 0)]];
+  $('stats').replaceChildren(...items.map(([k, v]) => {
+    const d = el('div', '', 'stat'); d.append(el('b', String(v)), el('small', tr(k))); return d;
+  }));
+}
+$('playLiked').onclick = () => {
+  const ids = tracks.filter(t => t.liked && playable(t.id)).map(t => t.id);
+  ids.length ? playList(ids) : alert(tr('Любимых треков с файлами пока нет.'));
+};
+$('sort').value = prefs.sort || 'new';
+$('sort').onchange = e => { prefs.sort = e.target.value; savePrefs(); render(); };
+$('speed').value = prefs.speed || '1';
+$('speed').onchange = e => {
+  prefs.speed = e.target.value; savePrefs();
+  audio.defaultPlaybackRate = audio.playbackRate = Number(prefs.speed); syncNative();
+};
+
+/* ---------- Тема, язык, профиль ---------- */
+const ACCENTS = [['#8b5cf6', '#ec4899'], ['#2563eb', '#06b6d4'], ['#059669', '#65a30d'], ['#ea580c', '#e11d48']];
+function applyTheme() {
+  document.documentElement.dataset.theme = prefs.light ? 'light' : 'dark';
+  const [a, b] = ACCENTS[prefs.accent] || ACCENTS[0];
+  document.documentElement.style.setProperty('--a', a);
+  document.documentElement.style.setProperty('--b', b);
+  $('accents').replaceChildren(...ACCENTS.map(([x, y], i) => {
+    const dot = el('button', (prefs.accent || 0) === i ? '✓' : '', 'dot', () => { prefs.accent = i; savePrefs(); applyTheme(); });
+    dot.style.background = `linear-gradient(135deg,${x},${y})`; dot.setAttribute('aria-label', 'Color ' + (i + 1));
+    return dot;
+  }));
+  window.Android?.setTheme?.(!!prefs.light);
+}
+// Тексты разметки запоминаются на русском до первого рендера
+const staticTexts = [], staticHints = [...document.querySelectorAll('[placeholder]')].map(e => [e, e.placeholder]);
+(function collect(node) {
+  for (const c of node.childNodes) {
+    if (c.nodeType === 3) { const key = c.textContent.trim(); if (EN[key]) staticTexts.push([c, c.textContent, key]); }
+    else if (c.tagName !== 'SCRIPT') collect(c);
+  }
+})(document.body);
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  for (const [node, original, key] of staticTexts) node.textContent = original.replace(key, tr(key));
+  for (const [e, key] of staticHints) e.placeholder = tr(key);
+  window.Android?.setLanguage?.(lang);
+}
+function showProfile() {
+  for (const id of ['ava', 'headAva']) {
+    const box = $(id);
+    box.style.backgroundImage = prefs.avatar ? `url(${prefs.avatar})` : '';
+    box.dataset.letter = prefs.avatar ? '' : (prefs.nick || 'W').trim().charAt(0).toUpperCase();
+  }
+  $('nick').value = prefs.nick || '';
+}
+async function setAvatar(e) {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  try {
+    const img = await createImageBitmap(file), side = Math.min(img.width, img.height);
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256;
+    canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+    prefs.avatar = canvas.toDataURL('image/jpeg', 0.85); savePrefs(); showProfile();
+  } catch { alert(tr('Не удалось открыть фото.')); }
+}
+$('avaFile').onchange = $('avaFile2').onchange = setAvatar;
+$('nick').onchange = e => { prefs.nick = e.target.value.trim(); savePrefs(); showProfile(); };
+$('headAva').onclick = () => document.querySelector('nav [data-tab=set]').click();
+$('light').checked = !!prefs.light;
+$('light').onchange = e => { prefs.light = e.target.checked; savePrefs(); applyTheme(); };
+$('lang').value = lang;
+$('lang').onchange = e => {
+  lang = prefs.lang = e.target.value; savePrefs(); applyLanguage(); render(); syncNative();
+};
+
+/* ---------- Резервная копия ---------- */
+$('backup').onclick = async () => {
+  const brief = t => ({ title: t.title, link: t.link, genre: t.genre, liked: !!t.liked, plays: t.plays || 0 });
+  const text = JSON.stringify({ app: 'W-Werox', tracks: tracks.map(brief),
+    playlists: playlists.map(p => ({ name: p.name, tracks: p.ids.map(byId).filter(Boolean).map(brief) })) }, null, 2);
+  if (window.Android?.saveFile) return window.Android.saveFile('wwerox-backup.txt', text);
+  window.lastBackup = text;
+};
+// Находит трек по ссылке или названию, а если его нет, создаёт заготовку
+async function matchTrack(x) {
+  if (typeof x?.title !== 'string') return null;
+  const link = typeof x.link === 'string' ? checkLink(x.link) : null;
+  let t = tracks.find(y => link ? y.link === link : !y.link && norm(y.title) === norm(x.title));
+  if (!t) {
+    t = { id: uid(), title: x.title, added: Date.now(), genre: GENRES.includes(x.genre) ? x.genre : '', ...(link ? { link } : { missing: true }) };
+    await saveTrack(t); tracks.push(t);
+  }
+  return t;
+}
+$('restore').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.app !== 'W-Werox' || !Array.isArray(data.tracks) || !Array.isArray(data.playlists)) throw 0;
+    let count = 0;
+    for (const x of data.tracks) {
+      const t = await matchTrack(x); if (!t) continue;
+      t.liked = t.liked || x.liked === true;
+      t.plays = Math.max(t.plays || 0, Number(x.plays) || 0);
+      if (!t.genre && GENRES.includes(x.genre)) t.genre = x.genre;
+      await saveTrack(t); count++;
+    }
+    for (const item of data.playlists) {
+      if (typeof item?.name !== 'string' || !Array.isArray(item.tracks)) continue;
+      let p = playlists.find(y => y.name === item.name);
+      if (!p) { p = { id: uid(), name: item.name, ids: [] }; playlists.push(p); }
+      for (const x of item.tracks) { const t = await matchTrack(x); if (t && !p.ids.includes(t.id)) p.ids.push(t.id); }
+      await savePl(p);
+    }
+    render(); alert(tr('Копия восстановлена. Треков обновлено: {0}', count));
+  } catch { alert(tr('Не получилось прочитать копию.')); }
+};
+
+applyTheme(); applyLanguage(); showProfile();
 
 (async () => {
   db = await openDb();
@@ -481,4 +829,4 @@ $('importPl').onchange = async e => {
   render(); animate($('lib'));
   navigator.storage?.persist?.();
   window.Android?.ready();
-})().catch(() => alert('Не удалось открыть хранилище. Откройте приложение не в режиме инкогнито.'));
+})().catch(() => alert(tr('Не удалось открыть хранилище. Откройте приложение не в режиме инкогнито.')));
