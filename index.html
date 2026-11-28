@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Моя музыка</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Моя музыка</h1>
+  <nav>
+    <button data-tab="lib" class="on">Библиотека</button>
+    <button data-tab="pl">Плейлисты</button>
+  </nav>
+</header>
+<main>
+  <section id="lib">
+    <div class="bar">
+      <label class="btn">+ Файлы<input id="files" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.flac,.wav" multiple hidden></label>
+      <button class="btn" id="addLink">+ Ссылка</button>
+    </div>
+    <input id="search" type="search" placeholder="Поиск">
+    <ul id="tracks"></ul>
+  </section>
+  <section id="pl" hidden>
+    <div class="bar">
+      <button class="btn" id="newPl">+ Плейлист</button>
+      <label class="btn">Импорт<input id="importPl" type="file" accept=".txt,.json" hidden></label>
+    </div>
+    <ul id="playlists"></ul>
+    <div id="plView" hidden>
+      <h2 id="plName"></h2>
+      <div class="bar">
+        <button class="btn" id="playPl">▶ Слушать</button>
+        <button class="btn" id="sharePl">Поделиться</button>
+        <button class="btn" id="delPl">Удалить</button>
+      </div>
+      <ul id="plTracks"></ul>
+    </div>
+  </section>
+</main>
+<footer>
+  <div id="now">Ничего не играет</div>
+  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка">
+  <div class="controls">
+    <button id="shuffle" aria-label="Перемешать">🔀</button>
+    <button id="prev" aria-label="Назад">⏮</button>
+    <button id="play" aria-label="Играть или пауза">▶</button>
+    <button id="next" aria-label="Дальше">⏭</button>
+    <button id="repeat" aria-label="Повтор">🔁</button>
+  </div>
+  <audio id="audio" preload="auto"></audio>
+</footer>
+<dialog id="menu"><h3 id="menuTitle"></h3><div id="menuItems"></div><form method="dialog"><button class="btn">Закрыть</button></form></dialog>
+<script src="app.js"></script>
+</body>
+</html>
