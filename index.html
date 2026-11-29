@@ -136,6 +136,8 @@
       <label class="opt"><span>Язык</span><select id="lang"><option value="en">English</option><option value="ru">Русский</option></select></label>
     </div>
     <div class="card"><h3>Плеер</h3>
+      <label class="slider"><span><span>Громкость всех песен</span><b id="allVolumeVal"></b></span><input id="allVolume" type="range" min="100" max="500" step="10"></label>
+      <p id="allWarn" class="warn" hidden>Выше 200% звук может искажаться. Громкий звук вредит слуху, особенно в наушниках, и может повредить динамик.</p>
       <label class="opt"><span>Таймер сна</span><select id="sleep"><option value="0">Выключен</option><option value="15">15 минут</option><option value="30">30 минут</option><option value="60">60 минут</option><option value="end">В конце трека</option></select></label>
       <label class="opt"><span>Скорость</span><select id="speed"><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option></select></label>
     </div>
@@ -144,7 +146,7 @@
       <div class="bar"><button class="btn accent" id="backup">Сохранить копию</button><label class="btn">Восстановить<input id="restore" type="file" accept=".txt,.json" hidden></label></div>
       <small>В копии: плейлисты, лайки, жанры, прослушивания, ссылки, ник и аватар. Аудиофайлы не входят.</small>
     </div>
-    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 7.0</p><b>by wels wait</b></div>
+    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 7.1</p><b>by wels wait</b></div>
   </section>
 </main>
 <nav>
@@ -159,9 +161,13 @@
 <audio id="audio" preload="auto"></audio>
 <dialog id="fx"><div class="grip"></div><small>Настроить звук</small><h3 id="fxTitle"></h3>
   <div class="presets"><button id="pBass">🔊 Bass boosted</button><button id="pFast">⚡ Speed up</button><button id="pSlow">🌙 Slowed</button><button id="pNone">Обычный</button></div>
-  <label class="slider"><span><span>Бас</span><b id="fxBassVal"></b></span><input id="fxBass" type="range" min="0" max="15" step="1"></label>
+  <label class="slider"><span><span>Бас</span><b id="fxBassVal"></b></span><input id="fxBass" type="range" min="0" max="12" step="1"></label>
   <label class="slider"><span><span>Скорость и тон</span><b id="fxSpeedVal"></b></span><input id="fxSpeed" type="range" min="50" max="150" step="5"></label>
-  <small>Настройка сохраняется только для этой песни. Сам файл не меняется.</small>
+  <label class="slider"><span><span>Громкость</span><b id="fxVolumeVal"></b></span><input id="fxVolume" type="range" min="100" max="500" step="10"></label>
+  <label class="opt"><span>Только для этой песни</span><input type="checkbox" id="fxOnly" class="switch"></label>
+  <small id="fxScope"></small>
+  <p id="loudWarn" class="warn" hidden>Выше 200% звук может искажаться. Громкий звук вредит слуху, особенно в наушниках, и может повредить динамик.</p>
+  <small>Бас и скорость сохраняются только для этой песни. Сам файл не меняется.</small>
   <form method="dialog"><button class="btn wide">Готово</button></form></dialog>
 <dialog id="menu"><h3 id="menuTitle"></h3><div id="menuItems"></div><form method="dialog"><button class="btn wide">Закрыть</button></form></dialog>
 <script src="app.js"></script>

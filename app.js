@@ -192,7 +192,7 @@ Object.assign(EN, {
 });
 Object.assign(EN, {
   'Настроить звук': 'Sound settings', 'Настроить звук этой песни': 'Sound settings for this song', 'Бас': 'Bass', 'Скорость и тон': 'Speed and pitch', 'Обычный': 'Normal', 'Готово': 'Done',
-  'Настройка сохраняется только для этой песни. Сам файл не меняется.': 'Saved for this song only. The file itself is not changed.',
+  'Бас и скорость сохраняются только для этой песни. Сам файл не меняется.': 'Bass and speed are saved for this song only. The file itself is not changed.',
   'Свой фон': 'Custom background', 'Выбрать фото': 'Choose photo', 'Убрать': 'Remove', 'Затемнение фона': 'Background dimming', 'Фон хранится только на этом телефоне.': 'The background stays on this phone only.',
   'Не удалось сохранить фон.': 'Could not save the background.',
   'Отправить файл песни': 'Send song file', 'Отправить с песнями': 'Send with songs',
@@ -202,6 +202,12 @@ Object.assign(EN, {
   'Песен без файла не будет в отправке: {0}. Продолжить?': 'Songs without a file will not be sent: {0}. Continue?',
   'Отправка файлов здесь не поддерживается.': 'Sending files is not supported here.',
   '«Поделиться» отправляет только список. «Отправить с песнями» отправляет список и файлы. Получатель импортирует playlist.txt и добавляет песни через «+ Музыка».': '“Share” sends only the list. “Send with songs” sends the list and the files. The recipient imports playlist.txt and adds the songs with “+ Music”.',
+});
+Object.assign(EN, {
+  'Громкость': 'Volume', 'Только для этой песни': 'Only for this song', 'Громкость всех песен': 'Volume for all songs',
+  'Сейчас меняется громкость всех песен без своей настройки.': 'You are changing the volume of all songs that have no setting of their own.',
+  'Эта громкость действует только для этой песни.': 'This volume applies to this song only.',
+  'Выше 200% звук может искажаться. Громкий звук вредит слуху, особенно в наушниках, и может повредить динамик.': 'Above 200% the sound may distort. Loud sound can damage your hearing, especially with headphones, and may damage the speaker.',
 });
 const tr = (key, ...v) => ((lang === 'en' && EN[key]) || key).replace(/\{(\d)\}/g, (m, i) => v[i]);
 // Источник хранится по-русски, а показывается на выбранном языке
@@ -478,55 +484,86 @@ async function preload() {
   await Promise.all(keep.map(loadUrl));
 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-// speed = 0 означает «как в общих настройках»
+// speed = 0 и volume = 0 означают «как в общих настройках»
 function fxOf(t) {
   const f = t?.fx || {};
-  return { bass: clamp(Number(f.bass) || 0, 0, 15), speed: Number(f.speed) ? clamp(Number(f.speed), 0.5, 1.5) : 0 };
+  return { bass: clamp(Number(f.bass) || 0, 0, 12), speed: Number(f.speed) ? clamp(Number(f.speed), 0.5, 1.5) : 0,
+    volume: Number(f.volume) ? clamp(Number(f.volume), 1, 5) : 0 };
 }
-let actx = null, bassNode, preGain;
-// Звуковая цепочка создаётся только когда впервые понадобился бас
-function bassGraph() {
+const globalVolume = () => clamp(Number(prefs.volume) || 1, 1, 5);
+const volumeOf = t => fxOf(t).volume || globalVolume();
+// Мягкий потолок в конце: ниже 0.8 сигнал не меняется, выше плавно прижимается и не доходит до 1
+// Цепочка: бас (только низ) + немного верха для ясности → громкость → ограничитель
+function buildChain(c) {
+  const low = c.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 100;
+  const high = c.createBiquadFilter(); high.type = 'highshelf'; high.frequency.value = 3500;
+  const gain = c.createGain();
+  const limiter = c.createDynamicsCompressor();
+  limiter.threshold.value = -4; limiter.knee.value = 4; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.12;
+  // WaveShaper принимает только -1..1, поэтому перед ним сигнал уменьшается, а кривая это учитывает
+  const trim = c.createGain(); trim.gain.value = 0.5;
+  const shaper = c.createWaveShaper(); shaper.oversample = '4x';
+  const curve = new Float32Array(4097);
+  for (let i = 0; i < curve.length; i++) {
+    const x = (i / 2048 - 1) * 2, a = Math.abs(x);
+    curve[i] = Math.sign(x) * (a <= 0.8 ? a : 0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18));
+  }
+  shaper.curve = curve;
+  low.connect(high); high.connect(gain); gain.connect(limiter); limiter.connect(trim); trim.connect(shaper); shaper.connect(c.destination);
+  return { input: low, low, gain, set(bass, volume) {
+    low.gain.value = bass; high.gain.value = bass * 0.25;
+    gain.gain.value = volume * Math.pow(10, -bass * 0.25 / 20);
+  } };
+}
+let actx = null, chain = null, sourceNode = null, processed = null;
+// Звуковая цепочка создаётся только когда впервые понадобился бас или громкость выше 100%
+function soundGraph() {
   if (actx) return true;
   try {
     const c = new (window.AudioContext || window.webkitAudioContext)();
-    bassNode = c.createBiquadFilter(); bassNode.type = 'lowshelf'; bassNode.frequency.value = 160;
-    preGain = c.createGain();
-    const limiter = c.createDynamicsCompressor();
-    limiter.threshold.value = -3; limiter.knee.value = 3; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.2;
-    bassNode.connect(preGain); preGain.connect(limiter); limiter.connect(c.destination);
-    c.createMediaElementSource(audio).connect(bassNode);
+    const built = buildChain(c);
+    sourceNode = c.createMediaElementSource(audio);
     c.onstatechange = () => { if (c.state !== 'running' && !audio.paused) c.resume().catch(() => {}); };
-    actx = c; return true;
+    actx = c; chain = built; return true;
   } catch { return false; }
 }
 function applyFx(t) {
-  const f = fxOf(t);
+  const f = fxOf(t), volume = volumeOf(t);
   // Свой speed меняет и тон, как в sped up / slowed
   audio.preservesPitch = !f.speed;
   audio.defaultPlaybackRate = audio.playbackRate = f.speed || Number(prefs.speed) || 1;
-  if ((f.bass || actx) && bassGraph()) {
-    bassNode.gain.value = f.bass;
-    preGain.gain.value = Math.pow(10, -f.bass * 0.35 / 20);
+  const needed = f.bass > 0 || volume > 1;
+  if ((needed || actx) && soundGraph()) {
+    chain.set(f.bass, volume);
+    // Без эффектов звук идёт напрямую, без фильтров и ограничителя
+    if (processed !== needed) {
+      sourceNode.disconnect(); sourceNode.connect(needed ? chain.input : actx.destination); processed = needed;
+    }
     actx.resume().catch(() => {});
   }
 }
 function fxNote(t) {
   const f = fxOf(t);
-  return [f.bass ? `Bass +${f.bass}` : '', f.speed && f.speed !== 1 ? `×${f.speed}` : ''].filter(Boolean).join(' ');
+  return [f.bass ? `Bass +${f.bass}` : '', f.speed && f.speed !== 1 ? `×${f.speed}` : '', f.volume ? `🔊 ${Math.round(f.volume * 100)}%` : ''].filter(Boolean).join(' ');
 }
 let fxTrack = null;
 function fxView() {
   const f = fxOf(fxTrack), rate = f.speed || Number(prefs.speed) || 1;
   $('fxBass').value = f.bass; $('fxSpeed').value = Math.round(rate * 100);
   $('fxBassVal').textContent = '+' + f.bass + ' dB'; $('fxSpeedVal').textContent = '×' + rate.toFixed(2);
-  $('pBass').classList.toggle('active', f.bass >= 10);
+  const volume = volumeOf(fxTrack);
+  $('fxVolume').value = Math.round(volume * 100); $('fxVolumeVal').textContent = Math.round(volume * 100) + '%';
+  $('fxOnly').checked = !!f.volume;
+  $('fxScope').textContent = tr(f.volume ? 'Эта громкость действует только для этой песни.' : 'Сейчас меняется громкость всех песен без своей настройки.');
+  $('loudWarn').hidden = volume <= 2;
+  $('pBass').classList.toggle('active', f.bass >= 8);
   $('pFast').classList.toggle('active', rate === 1.25);
   $('pSlow').classList.toggle('active', rate === 0.8);
 }
 async function setFx(change, save = true) {
   const t = fxTrack; if (!t) return;
   t.fx = { ...fxOf(t), ...change };
-  if (!t.fx.bass && !t.fx.speed) delete t.fx;
+  if (!t.fx.bass && !t.fx.speed && !t.fx.volume) delete t.fx;
   if (queue[pos] === t.id) applyFx(t);
   fxView();
   if (save) { await saveTrack(t); render(); syncNative(); }
@@ -538,10 +575,30 @@ function openFx(t) {
   fxTrack = t; $('fxTitle').textContent = t.title; fxView(); $('fx').showModal();
 }
 // Бас и скорость можно сочетать, например Bass boosted + Speed up
-$('pBass').onclick = () => setFx({ bass: fxOf(fxTrack).bass >= 10 ? 0 : 10 });
+$('pBass').onclick = () => setFx({ bass: fxOf(fxTrack).bass >= 8 ? 0 : 8 });
 $('pFast').onclick = () => setFx({ speed: fxOf(fxTrack).speed === 1.25 ? 0 : 1.25 });
 $('pSlow').onclick = () => setFx({ speed: fxOf(fxTrack).speed === 0.8 ? 0 : 0.8 });
-$('pNone').onclick = () => setFx({ bass: 0, speed: 0 });
+$('pNone').onclick = () => setFx({ bass: 0, speed: 0, volume: 0 });
+// Общая громкость действует на все песни, у которых нет своей
+function setGlobalVolume(v) {
+  prefs.volume = clamp(v, 1, 5); savePrefs();
+  applyFx(byId(queue[pos])); volumeView(); if (fxTrack && $('fx').open) fxView();
+}
+function volumeView() {
+  const percent = Math.round(globalVolume() * 100);
+  $('allVolume').value = percent; $('allVolumeVal').textContent = percent + '%';
+  $('allWarn').hidden = percent <= 200;
+}
+const changeVolume = (e, save) => {
+  const v = e.target.value / 100;
+  $('fxOnly').checked ? setFx({ volume: v }, save) : setGlobalVolume(v);
+};
+$('fxVolume').oninput = e => changeVolume(e, false);
+$('fxVolume').onchange = e => changeVolume(e, true);
+// Включили «только для этой песни»: берётся текущая громкость. Выключили: песня снова следует общей
+$('fxOnly').onchange = e => setFx({ volume: e.target.checked ? globalVolume() : 0 });
+$('allVolume').oninput = e => setGlobalVolume(e.target.value / 100);
+volumeView();
 $('fxBass').oninput = e => setFx({ bass: Number(e.target.value) }, false);
 $('fxSpeed').oninput = e => setFx({ speed: e.target.value / 100 }, false);
 $('fxBass').onchange = e => setFx({ bass: Number(e.target.value) });
@@ -775,7 +832,7 @@ function searchService(base) {
 // Ссылка на вашу страницу приёма донатов (https://…)
 const DONATE_URL = 'https://pay.cloudtips.ru/p/3979c751';
 $('donate').onclick = () => DONATE_URL ? openExternal(DONATE_URL) : toast(tr('Ссылка для поддержки скоро появится.'));
-$('channel').onclick = () => openExternal('https://soundcloud_youtube_music_bot');
+$('channel').onclick = () => openExternal('https://soundcloud_youtube_music_bot);
 $('goSpotify').onclick = () => searchService(q => 'https://open.spotify.com/search/' + q);
 $('goSc').onclick = () => searchService(q => 'https://soundcloud.com/search?q=' + q);
 $('goYt').onclick = () => searchService(q => 'https://music.youtube.com/search?q=' + q);
@@ -1265,7 +1322,7 @@ async function restoreData(data) {
     t.liked = t.liked || x.liked === true;
     t.plays = Math.max(t.plays || 0, Number(x.plays) || 0);
     if (!t.genre && GENRES.includes(x.genre)) t.genre = x.genre;
-    if (!t.fx && x.fx) { const f = fxOf(x); if (f.bass || f.speed) t.fx = f; }
+    if (!t.fx && x.fx) { const f = fxOf(x); if (f.bass || f.speed || f.volume) t.fx = f; }
     await saveTrack(t); count++;
   }
   for (const item of data.playlists) {

@@ -175,4 +175,6 @@ html.custom-bg body{background:transparent!important}
 .presets{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .slider{display:block;margin:16px 0}.slider>span{display:flex;justify-content:space-between;margin-bottom:6px}
 .slider input{width:100%;accent-color:var(--a);height:30px}
+.warn{color:#f59e0b;font-size:14px;margin:8px 0}
+#fx{max-height:92vh;overflow-y:auto}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
