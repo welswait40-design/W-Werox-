@@ -9,6 +9,20 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "::error::Add secrets KEYSTORE_B64 and KEYSTORE_PASSWORD in Settings - Secrets and variables - Actions"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/wwerox.p12"
+          if ! keytool -list -keystore "$RUNNER_TEMP/wwerox.p12" -storetype PKCS12 -storepass:env KS_PASS -alias wwerox > /dev/null; then
+            echo "::error::Wrong KEYSTORE_B64 or KEYSTORE_PASSWORD - paste both secrets again"
+            exit 1
+          fi
       - name: Arrange files
         run: |
           S=project/app/src/main
@@ -36,13 +50,26 @@ jobs:
                   applicationId 'ru.mymusic.app'
                   minSdk 26
                   targetSdk 34
-                  versionCode 1
-                  versionName '1.0'
+                  versionCode System.getenv('VERSION_CODE') as Integer
+                  versionName '6.3'
+              }
+              signingConfigs {
+                  debug {
+                      storeFile file(System.getenv('KS_FILE'))
+                      storePassword System.getenv('KS_PASS')
+                      keyAlias 'wwerox'
+                      keyPassword System.getenv('KS_PASS')
+                  }
               }
           }
           END
-      - run: gradle -p project assembleDebug --no-daemon
+      - name: Build
+        env:
+          KS_FILE: ${{ runner.temp }}/wwerox.p12
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: gradle -p project assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: MyMusic-apk
+          name: W-Werox-apk
           path: project/app/build/outputs/apk/debug/app-debug.apk
