@@ -41,6 +41,8 @@
     <ul id="recs"></ul>
   </section>
   <section id="find" class="tab" hidden>
+    <div class="bar seg"><button id="modeServices" class="active">Сервисы</button><button id="modePeople">Люди</button></div>
+    <div id="services">
     <button id="channel" class="channel">
       <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
       <span class="ctext"><b>Канал W-NEXUS</b><small>Открыть в Telegram</small></span>
@@ -52,6 +54,26 @@
     <p class="hint">Результаты откроются в сервисе. Чтобы сохранить трек, нажмите там «Поделиться» и выберите W-Werox. Нужны интернет и доступ к сервису.</p>
     <h3 id="foundTitle" hidden>В вашей библиотеке</h3>
     <ul id="found"></ul>
+    </div>
+    <div id="people" hidden>
+      <p id="peopleHint" class="hint"></p>
+      <div id="peopleHome" hidden>
+        <div class="card"><h3>Мой код друга</h3><div class="row"><input id="myCode" class="field" readonly><button id="copyCode">Копировать</button></div>
+          <div class="row"><input id="friendCode" class="field" placeholder="Код друга"><button id="addFriend" class="accent">Добавить друга</button></div></div>
+        <div id="requestsBox" hidden><h3>Заявки</h3><ul id="requests"></ul></div>
+        <div class="row between"><h3>Друзья</h3><button id="refreshFriends">Обновить</button></div><ul id="friendList"></ul>
+        <h3>Открытые профили</h3>
+        <form id="findPeople" class="row"><input id="peopleQuery" class="field" placeholder="Жанр, трек или ник, например hardtek"><button class="accent">Найти</button></form>
+        <ul id="peopleFound"></ul>
+      </div>
+      <div id="person" hidden>
+        <button id="personBack">← Назад</button><h2 id="personName"></h2>
+        <div id="personGroups" class="bar"></div>
+        <h3 id="personListTitle"></h3><button id="takePlaylist" class="accent wide" hidden>Добавить весь плейлист</button>
+        <ul id="personTracks"></ul>
+        <div class="bar"><button id="removeFriend">Удалить из друзей</button><button id="hideUser">Скрыть пользователя</button></div>
+      </div>
+    </div>
   </section>
   <section id="pl" class="tab" hidden>
     <div class="bar">
@@ -77,6 +99,24 @@
       <input id="nick" maxlength="30" placeholder="Ваш ник">
       <small>Профиль хранится только на этом телефоне</small>
     </div>
+    <div class="card"><h3>Аккаунт</h3>
+      <p id="noConfig" class="hint">Онлайн-функции ещё не подключены: нужны настройки Firebase.</p>
+      <form id="loginForm" hidden>
+        <input id="email" class="field" type="email" autocomplete="username" placeholder="Почта" required>
+        <input id="password" class="field" type="password" autocomplete="current-password" placeholder="Пароль (от 6 символов)" minlength="6" required>
+        <div class="bar"><button class="accent">Войти</button><button type="button" id="signUp">Зарегистрироваться</button><button type="button" id="reset">Забыли пароль?</button></div>
+      </form>
+      <div id="signedIn" hidden>
+        <p id="myEmail"></p>
+        <label class="opt"><span>Кто видит мою музыку</span><select id="privacy"><option value="private">Никто</option><option value="friends">Только друзья</option><option value="public">Все пользователи</option></select></label>
+        <small>Видны ник, названия треков, жанры, лайки, плейлисты и ссылки. Аудиофайлы не отправляются.</small>
+        <h3>Копия библиотеки в аккаунте</h3>
+        <small>Названия, плейлисты, лайки, жанры и ссылки сохраняются в аккаунт, читать эту копию можете только вы. Аудиофайлы не отправляются.</small>
+        <p id="syncOff" class="hint" hidden>Автосохранение выключено: сначала восстановите копию или сохраните этот список вместо неё.</p>
+        <div class="bar"><button type="button" id="cloudSave">Сохранить в аккаунт</button><button type="button" id="cloudRestore">Восстановить из аккаунта</button></div>
+        <div class="bar"><button id="signOut">Выйти</button><button id="deleteAccount">Удалить аккаунт</button></div>
+      </div>
+    </div>
     <div class="card"><h3>Оформление</h3>
       <label class="opt"><span>Светлая тема</span><input type="checkbox" id="light" class="switch"></label>
       <div class="opt"><span>Цвет акцента</span><div id="accents"></div></div>
@@ -91,7 +131,7 @@
       <div class="bar"><button class="btn accent" id="backup">Сохранить копию</button><label class="btn">Восстановить<input id="restore" type="file" accept=".txt,.json" hidden></label></div>
       <small>В копии: плейлисты, лайки, жанры, прослушивания и ссылки. Аудиофайлы и профиль не входят.</small>
     </div>
-    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 5.0</p><b>by wels wait</b></div>
+    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 6.0</p><b>by wels wait</b></div>
   </section>
 </main>
 <nav>

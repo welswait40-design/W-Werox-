@@ -96,3 +96,10 @@ nav button{font-size:11px;overflow:hidden}
 .channel .eq{height:30px}.channel .eq i{width:5px;animation:eq .8s ease-in-out infinite alternate}
 .arrow{font-size:34px;line-height:1}
 @keyframes flow{to{background-position:300% 0}}
+
+/* Версия 6: аккаунт и друзья */
+.seg button{flex:1}
+.field{width:100%;min-width:0;background:var(--solid);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:12px;font:inherit}
+#loginForm .field{margin:5px 0}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0}.row button{flex:none}.between{justify-content:space-between}
+#personName{overflow-wrap:anywhere}

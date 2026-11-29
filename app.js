@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const audio = $('audio');
+let socialReady = false;
 /* ---------- Настройки и перевод ---------- */
 const prefs = (() => { try { return JSON.parse(localStorage.getItem('wwerox')) || {}; } catch { return {}; } })();
 const savePrefs = () => { try { localStorage.setItem('wwerox', JSON.stringify(prefs)); } catch {} };
@@ -142,9 +143,37 @@ const EN = {
  "Не удалось открыть фото.": "Could not open the photo.",
  "Любимых треков с файлами пока нет.": "No favorite tracks with files yet."
 };
+Object.assign(EN, {
+  'Сервисы': 'Services', 'Люди': 'People', 'Аккаунт': 'Account', 'Почта': 'Email', 'Пароль (от 6 символов)': 'Password (6+ characters)',
+  'Войти': 'Sign in', 'Зарегистрироваться': 'Sign up', 'Забыли пароль?': 'Forgot password?', 'Выйти': 'Sign out', 'Удалить аккаунт': 'Delete account',
+  'Кто видит мою музыку': 'Who can see my music', 'Никто': 'Nobody', 'Только друзья': 'Friends only', 'Все пользователи': 'All users',
+  'Видны ник, названия треков, жанры, лайки, плейлисты и ссылки. Аудиофайлы не отправляются.': 'Others see your nickname, track titles, genres, likes, playlists and links. Audio files are not uploaded.',
+  'Онлайн-функции ещё не подключены: нужны настройки Firebase.': 'Online features are not connected yet: Firebase settings are required.',
+  'Войдите в аккаунт в настройках.': 'Sign in from Settings.', 'Мой код друга': 'My friend code', 'Копировать': 'Copy', 'Код скопирован': 'Code copied',
+  'Код друга': 'Friend code', 'Добавить друга': 'Add friend', 'Заявка отправлена': 'Request sent', 'Заявки': 'Requests', 'Принять': 'Accept', 'Отклонить': 'Decline',
+  'Друзья': 'Friends', 'Пока нет друзей.': 'No friends yet.', 'Открытые профили': 'Public profiles', 'Жанр, трек или ник, например hardtek': 'Genre, track or nickname, e.g. hardtek',
+  'Найти': 'Find', 'Обновить': 'Refresh', 'Профиль закрыт или заявка ещё не принята.': 'This profile is private or your request is not accepted yet.',
+  'Любимое': 'Favorites', 'Вся музыка': 'All music', '← Назад': '← Back', 'Удалить из друзей': 'Remove friend', 'Скрыть пользователя': 'Hide user',
+  'Добавить себе': 'Add to mine', 'Добавить весь плейлист': 'Add whole playlist', 'Плейлист добавлен': 'Playlist added', 'Из профиля: {0}': 'From profile: {0}',
+  'Неверная почта или пароль.': 'Wrong email or password.', 'Не получилось зарегистрироваться. Проверьте почту или попробуйте войти.': 'Sign-up failed. Check the email or try signing in.',
+  'Пароль должен быть не короче 6 символов.': 'The password must be at least 6 characters.', 'Слишком много попыток. Подождите.': 'Too many attempts. Please wait.',
+  'Ошибка сети или сервера. Попробуйте позже.': 'Network or server error. Try again later.', 'Такой код не найден.': 'Code not found.',
+  'Если такой аккаунт есть, письмо для сброса пароля отправлено.': 'If that account exists, a password reset email has been sent.',
+  'Сначала введите почту.': 'Enter your email first.', 'Удалить онлайн-аккаунт и профиль? Музыка на телефоне останется.': 'Delete your online account and profile? Music on this phone stays.',
+  'Для удаления выйдите, войдите снова и повторите.': 'To delete, sign out, sign in again and retry.', 'Никого не нашлось.': 'No one found.',
+});
+Object.assign(EN, {
+  'Копия библиотеки в аккаунте': 'Library copy in your account', 'Сохранить в аккаунт': 'Save to account', 'Восстановить из аккаунта': 'Restore from account',
+  'Названия, плейлисты, лайки, жанры и ссылки сохраняются в аккаунт, читать эту копию можете только вы. Аудиофайлы не отправляются.': 'Titles, playlists, likes, genres and links are saved to your account. Only you can read this copy. Audio files are not uploaded.',
+  'В аккаунте есть копия библиотеки. Восстановить её на этот телефон?': 'Your account has a library copy. Restore it to this phone?',
+  'Копия сохранена в аккаунт': 'Saved to your account', 'В аккаунте пока нет копии.': 'There is no copy in your account yet.',
+  'Автосохранение выключено: сначала восстановите копию или сохраните этот список вместо неё.': 'Auto-save is off: restore the copy first, or save this library over it.',
+  'Заменить копию в аккаунте библиотекой этого телефона?': 'Replace the account copy with the library on this phone?',
+  'Библиотека слишком большая для копии в аккаунте.': 'The library is too large for an account copy.',
+});
 const tr = (key, ...v) => ((lang === 'en' && EN[key]) || key).replace(/\{(\d)\}/g, (m, i) => v[i]);
 // Источник хранится по-русски, а показывается на выбранном языке
-const sourceText = s => !s ? '' : s.startsWith('Скачано с ') ? tr('Скачано с {0}', s.slice(10)) : tr(s);
+let sourceText = s => !s ? '' : s.startsWith('Скачано с ') ? tr('Скачано с {0}', s.slice(10)) : tr(s);
 let db, tracks = [], playlists = [], openPl = null;
 let queue = [], pos = -1, shuffle = false, repeat = false;
 let listened = 0, counted = false, lastTime = 0;
@@ -502,6 +531,7 @@ function render() {
   if (!shown.length) $('tracks').append(empty(tr(tracks.length ? 'Ничего не найдено' : 'Здесь пока тихо. Нажмите «+ Музыка».')));
 
   renderStats();
+  if (socialReady) schedulePublish();
   const p = profile();
   const top = Object.entries(p.genres).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
   $('taste').textContent = top.length ? tr('Ваши жанры: ') + top.map(g => tr(g)).join(', ')
@@ -768,7 +798,7 @@ async function setAvatar(e) {
   } catch { alert(tr('Не удалось открыть фото.')); }
 }
 $('avaFile').onchange = $('avaFile2').onchange = setAvatar;
-$('nick').onchange = e => { prefs.nick = e.target.value.trim(); savePrefs(); showProfile(); };
+$('nick').onchange = e => { prefs.nick = e.target.value.trim(); savePrefs(); showProfile(); schedulePublish(); };
 $('headAva').onclick = () => document.querySelector('nav [data-tab=set]').click();
 $('light').checked = !!prefs.light;
 $('light').onchange = e => { prefs.light = e.target.checked; savePrefs(); applyTheme(); };
@@ -778,10 +808,13 @@ $('lang').onchange = e => {
 };
 
 /* ---------- Резервная копия ---------- */
-$('backup').onclick = async () => {
+function backupText(space) {
   const brief = t => ({ title: t.title, link: t.link, genre: t.genre, liked: !!t.liked, plays: t.plays || 0 });
-  const text = JSON.stringify({ app: 'W-Werox', tracks: tracks.map(brief),
-    playlists: playlists.map(p => ({ name: p.name, tracks: p.ids.map(byId).filter(Boolean).map(brief) })) }, null, 2);
+  return JSON.stringify({ app: 'W-Werox', tracks: tracks.map(brief),
+    playlists: playlists.map(p => ({ name: p.name, tracks: p.ids.map(byId).filter(Boolean).map(brief) })) }, null, space);
+}
+$('backup').onclick = async () => {
+  const text = backupText(2);
   if (window.Android?.saveFile) return window.Android.saveFile('wwerox-backup.txt', text);
   window.lastBackup = text;
 };
@@ -796,29 +829,342 @@ async function matchTrack(x) {
   }
   return t;
 }
+async function restoreData(data) {
+  if (data.app !== 'W-Werox' || !Array.isArray(data.tracks) || !Array.isArray(data.playlists)) throw new Error('bad backup');
+  let count = 0;
+  for (const x of data.tracks) {
+    const t = await matchTrack(x); if (!t) continue;
+    t.liked = t.liked || x.liked === true;
+    t.plays = Math.max(t.plays || 0, Number(x.plays) || 0);
+    if (!t.genre && GENRES.includes(x.genre)) t.genre = x.genre;
+    await saveTrack(t); count++;
+  }
+  for (const item of data.playlists) {
+    if (typeof item?.name !== 'string' || !Array.isArray(item.tracks)) continue;
+    let p = playlists.find(y => y.name === item.name);
+    if (!p) { p = { id: uid(), name: item.name, ids: [] }; playlists.push(p); }
+    for (const x of item.tracks) { const t = await matchTrack(x); if (t && !p.ids.includes(t.id)) p.ids.push(t.id); }
+    await savePl(p);
+  }
+  render(); return count;
+}
 $('restore').onchange = async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   try {
-    const data = JSON.parse(await file.text());
-    if (data.app !== 'W-Werox' || !Array.isArray(data.tracks) || !Array.isArray(data.playlists)) throw 0;
-    let count = 0;
-    for (const x of data.tracks) {
-      const t = await matchTrack(x); if (!t) continue;
-      t.liked = t.liked || x.liked === true;
-      t.plays = Math.max(t.plays || 0, Number(x.plays) || 0);
-      if (!t.genre && GENRES.includes(x.genre)) t.genre = x.genre;
-      await saveTrack(t); count++;
-    }
-    for (const item of data.playlists) {
-      if (typeof item?.name !== 'string' || !Array.isArray(item.tracks)) continue;
-      let p = playlists.find(y => y.name === item.name);
-      if (!p) { p = { id: uid(), name: item.name, ids: [] }; playlists.push(p); }
-      for (const x of item.tracks) { const t = await matchTrack(x); if (t && !p.ids.includes(t.id)) p.ids.push(t.id); }
-      await savePl(p);
-    }
-    render(); alert(tr('Копия восстановлена. Треков обновлено: {0}', count));
+    const count = await restoreData(JSON.parse(await file.text()));
+    alert(tr('Копия восстановлена. Треков обновлено: {0}', count));
   } catch { alert(tr('Не получилось прочитать копию.')); }
 };
+
+/* ---------- Аккаунт, друзья и открытые профили (Firebase REST) ---------- */
+// Вставьте значения своего проекта Firebase (см. инструкцию)
+const FIREBASE = { apiKey: 'AIzaSyDPi0KdsC-Fz3NLKfphtj7G_iZn8ccpGmI', projectId: 'w-werox' };
+const configured = () => !!(FIREBASE.apiKey && FIREBASE.projectId);
+const staticSourceText = sourceText;
+sourceText = s => s && s.startsWith('Из профиля: ') ? tr('Из профиля: {0}', s.slice(12)) : staticSourceText(s);
+
+let session = (() => { try { return JSON.parse(localStorage.getItem('wwerox-auth')); } catch { return null; } })();
+const saveSession = () => { try { session ? localStorage.setItem('wwerox-auth', JSON.stringify(session)) : localStorage.removeItem('wwerox-auth'); } catch {} };
+
+class ApiError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
+async function call(url, options = {}) {
+  const res = await fetch(url, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, body.error?.message || '');
+  return body;
+}
+const authCall = (method, data) => call(`https://identitytoolkit.googleapis.com/v1/accounts:${method}?key=${FIREBASE.apiKey}`,
+  { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+async function token() {
+  if (Date.now() > session.expires - 60000) {
+    const r = await call(`https://securetoken.googleapis.com/v1/token?key=${FIREBASE.apiKey}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: session.refresh }) });
+    Object.assign(session, { token: r.id_token, refresh: r.refresh_token, expires: Date.now() + r.expires_in * 1000 });
+    saveSession();
+  }
+  return session.token;
+}
+const root = () => `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/(default)/documents`;
+async function db_(path, method = 'GET', body) {
+  return call(root() + path, { method, headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body) });
+}
+const encode = o => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) =>
+  [k, Array.isArray(v) ? { arrayValue: { values: v.map(x => ({ stringValue: x })) } } : { stringValue: v }])) });
+const decode = d => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) =>
+  [k, v.arrayValue ? (v.arrayValue.values || []).map(x => x.stringValue) : v.stringValue])) });
+const listDocs = async path => ((await db_(path + '?pageSize=100')).documents || []).map(decode);
+const validId = s => /^[A-Za-z0-9]{10,128}$/.test(s);
+
+function errorText(e) {
+  const c = e.code || '';
+  if (/INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/.test(c)) return tr('Неверная почта или пароль.');
+  if (/EMAIL_EXISTS/.test(c)) return tr('Не получилось зарегистрироваться. Проверьте почту или попробуйте войти.');
+  if (/WEAK_PASSWORD/.test(c)) return tr('Пароль должен быть не короче 6 символов.');
+  if (/TOO_MANY/.test(c)) return tr('Слишком много попыток. Подождите.');
+  return tr('Ошибка сети или сервера. Попробуйте позже.');
+}
+const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { alert(errorText(e)); } };
+
+/* --- Что видят другие --- */
+const myNick = () => (prefs.nick || 'User').slice(0, 30);
+const privacy = () => session?.privacy || 'private';
+function sharedData() {
+  const mine = tracks.slice(0, 800);
+  const index = new Map(mine.map((t, i) => [t.id, i]));
+  const list = mine.map(t => ({ t: t.title.slice(0, 150), g: t.genre || '', f: t.liked ? 1 : 0, l: t.link || '' }));
+  return JSON.stringify({ tracks: list, playlists: playlists.slice(0, 50).map(p =>
+    ({ n: p.name.slice(0, 60), i: p.ids.map(id => index.get(id)).filter(i => i !== undefined) })) });
+}
+let published = '', publishTimer;
+async function publish() {
+  if (!session?.synced || !configured()) return;
+  // При режиме «Никто» музыка на сервер не отправляется
+  const hidden = privacy() === 'private';
+  const doc = { nick: myNick(), privacy: privacy(), data: hidden ? '' : sharedData(),
+    genres: hidden ? [] : [...new Set(tracks.map(t => t.genre).filter(Boolean))] };
+  const key = session.uid + JSON.stringify(doc);
+  if (key === published) return;
+  if (doc.data.length > 380000) throw new ApiError(400, 'TOO_LARGE');
+  await db_(`/cards/${session.uid}`, 'PATCH', encode({ nick: doc.nick }));
+  await db_(`/profiles/${session.uid}`, 'PATCH', encode(doc));
+  published = key;
+}
+const schedulePublish = () => {
+  clearTimeout(publishTimer);
+  if (session?.synced) publishTimer = setTimeout(() => saveCloud().then(publish).catch(() => {}), 4000);
+};
+
+/* --- Копия библиотеки в аккаунте --- */
+// session.synced = true только когда этот телефон знает о содержимом копии и может её обновлять
+let backedUp = '';
+async function readCloud() {
+  try { return decode(await db_(`/backups/${session.uid}`)).data || null; }
+  catch (e) { if (e.status === 404) return null; throw e; }
+}
+async function saveCloud() {
+  if (!session?.synced) return;
+  const data = backupText(), key = session.uid + data;
+  if (key === backedUp) return;
+  if (new Blob([data]).size > 900000) throw new ApiError(400, 'TOO_LARGE');
+  await db_(`/backups/${session.uid}`, 'PATCH', encode({ data }));
+  backedUp = key;
+}
+async function syncAfterLogin() {
+  const cloud = await readCloud();
+  if (cloud && !confirm(tr('В аккаунте есть копия библиотеки. Восстановить её на этот телефон?'))) return accountView();
+  if (cloud) await restoreData(JSON.parse(cloud));
+  session.synced = true; saveSession(); accountView();
+  await saveCloud(); await publish();
+}
+$('cloudSave').onclick = guard(async () => {
+  if (!session.synced && await readCloud() && !confirm(tr('Заменить копию в аккаунте библиотекой этого телефона?'))) return;
+  session.synced = true; saveSession(); backedUp = '';
+  await saveCloud(); await publish(); accountView(); toast(tr('Копия сохранена в аккаунт'));
+});
+$('cloudRestore').onclick = guard(async () => {
+  const cloud = await readCloud();
+  if (!cloud) return alert(tr('В аккаунте пока нет копии.'));
+  const count = await restoreData(JSON.parse(cloud));
+  session.synced = true; saveSession(); accountView();
+  await saveCloud(); await publish(); alert(tr('Копия восстановлена. Треков обновлено: {0}', count));
+});
+
+/* --- Регистрация и вход --- */
+async function signIn(method) {
+  const email = $('email').value.trim(), password = $('password').value;
+  const r = await authCall(method, { email, password, returnSecureToken: true });
+  session = { uid: r.localId, email: r.email, token: r.idToken, refresh: r.refreshToken,
+    expires: Date.now() + r.expiresIn * 1000, privacy: 'private', synced: false };
+  // На новом устройстве восстанавливаем выбранную приватность
+  if (method === 'signInWithPassword') {
+    try {
+      const old = decode(await db_(`/profiles/${session.uid}`));
+      session.privacy = old.privacy || 'private';
+      if (!prefs.nick && old.nick) { prefs.nick = old.nick; savePrefs(); showProfile(); }
+    } catch (e) { if (e.status !== 404 && e.status !== 403) { session = null; throw e; } }
+  }
+  $('password').value = ''; saveSession(); accountView(); peopleView();
+  await syncAfterLogin();
+}
+$('loginForm').onsubmit = e => { e.preventDefault(); guard(() => signIn('signInWithPassword'))(); };
+$('signUp').onclick = guard(async () => { if ($('loginForm').reportValidity()) await signIn('signUp'); });
+$('reset').onclick = guard(async () => {
+  const email = $('email').value.trim();
+  if (!email) return alert(tr('Сначала введите почту.'));
+  try { await authCall('sendOobCode', { requestType: 'PASSWORD_RESET', email }); }
+  catch (e) { if (!/EMAIL_NOT_FOUND/.test(e.code)) throw e; }
+  alert(tr('Если такой аккаунт есть, письмо для сброса пароля отправлено.'));
+});
+function signOut() { clearTimeout(publishTimer); session = null; published = ''; backedUp = ''; saveSession(); accountView(); peopleView(); }
+$('signOut').onclick = signOut;
+$('deleteAccount').onclick = async () => {
+  if (!confirm(tr('Удалить онлайн-аккаунт и профиль? Музыка на телефоне останется.'))) return;
+  clearTimeout(publishTimer);
+  try {
+    if (Date.now() - (session.expires - 3600000) > 240000) return alert(tr('Для удаления выйдите, войдите снова и повторите.'));
+    for (const f of await listDocs(`/friends/${session.uid}/list`)) await db_(`/friends/${session.uid}/list/${f.id}`, 'DELETE');
+    for (const r of await listDocs(`/requests/${session.uid}/from`)) await db_(`/requests/${session.uid}/from/${r.id}`, 'DELETE');
+    await db_(`/backups/${session.uid}`, 'DELETE');
+    await db_(`/profiles/${session.uid}`, 'DELETE');
+    await db_(`/cards/${session.uid}`, 'DELETE');
+    await authCall('delete', { idToken: await token() });
+    signOut();
+  } catch (e) { alert(errorText(e)); }
+};
+$('privacy').onchange = async e => {
+  const before = session.privacy;
+  if (!session.synced) { e.target.value = before; return alert(tr('Автосохранение выключено: сначала восстановите копию или сохраните этот список вместо неё.')); }
+  session.privacy = e.target.value;
+  try { await publish(); saveSession(); }
+  catch (err) { session.privacy = before; e.target.value = before; alert(errorText(err)); }
+};
+function accountView() {
+  $('noConfig').hidden = configured();
+  $('loginForm').hidden = !configured() || !!session;
+  $('signedIn').hidden = !configured() || !session;
+  if (session) { $('myEmail').textContent = session.email; $('privacy').value = privacy(); $('syncOff').hidden = !!session.synced; }
+}
+
+/* --- Друзья и поиск людей --- */
+const hiddenUsers = () => prefs.hidden || [];
+function personRow(name, sub, onOpen, buttons = []) {
+  const li = document.createElement('li');
+  const main = el('button', '', 'main', onOpen);
+  main.append(el('span', name), el('small', sub));
+  const art = el('div', (name || '?').charAt(0).toUpperCase(), 'art');
+  art.style.background = `hsl(${hue(name || '?')} 60% 45%)`;
+  li.append(art, main, ...buttons.map(([label, fn]) => el('button', label, '', fn)));
+  return li;
+}
+async function loadFriends() {
+  const [requests, friends] = await Promise.all([listDocs(`/requests/${session.uid}/from`), listDocs(`/friends/${session.uid}/list`)]);
+  $('requestsBox').hidden = !requests.length;
+  $('requests').replaceChildren(...requests.map(r => personRow(r.nick || 'User', tr('Заявки'), () => {}, [
+    [tr('Принять'), guard(async () => {
+      await db_(`/friends/${session.uid}/list/${r.id}`, 'PATCH', encode({ nick: r.nick || 'User' }));
+      await db_(`/requests/${session.uid}/from/${r.id}`, 'DELETE'); await loadFriends();
+    })],
+    [tr('Отклонить'), guard(async () => { await db_(`/requests/${session.uid}/from/${r.id}`, 'DELETE'); await loadFriends(); })]])));
+  $('friendList').replaceChildren(...friends.map(f => personRow(f.nick || 'User', tr('Друзья'), () => openPerson(f.id, true))));
+  if (!friends.length) $('friendList').append(empty(tr('Пока нет друзей.')));
+}
+$('addFriend').onclick = guard(async () => {
+  const id = $('friendCode').value.trim();
+  if (!validId(id) || id === session.uid) return alert(tr('Такой код не найден.'));
+  let card;
+  try { card = decode(await db_(`/cards/${id}`)); }
+  catch (e) { if (e.status === 404) return alert(tr('Такой код не найден.')); throw e; }
+  await publish();
+  // Добавляя человека, вы разрешаете ему видеть профиль в режиме «Только друзья»
+  await db_(`/friends/${session.uid}/list/${id}`, 'PATCH', encode({ nick: card.nick || 'User' }));
+  await db_(`/requests/${id}/from/${session.uid}`, 'PATCH', encode({ nick: myNick() }));
+  $('friendCode').value = ''; toast(tr('Заявка отправлена')); await loadFriends();
+});
+$('copyCode').onclick = () => {
+  const box = $('myCode'); box.select(); document.execCommand('copy'); toast(tr('Код скопирован'));
+};
+$('findPeople').onsubmit = e => { e.preventDefault(); guard(async () => {
+  const q = norm($('peopleQuery').value);
+  const rows = await db_(':runQuery', 'POST', { structuredQuery: { from: [{ collectionId: 'profiles' }],
+    where: { fieldFilter: { field: { fieldPath: 'privacy' }, op: 'EQUAL', value: { stringValue: 'public' } } }, limit: 100 } });
+  // «Хардтек» и «hardtek» ищутся одинаково
+  const words = /хардтек|hardte[ck]/.test(q) ? ['хардтек', 'hardtek', 'hardtec'] : [q];
+  const found = rows.filter(r => r.document).map(r => decode(r.document))
+    .filter(p => p.id !== session.uid && !hiddenUsers().includes(p.id))
+    .map(p => {
+      const data = parseShared(p.data);
+      const hits = data.tracks.filter(t => words.some(w => norm(`${t.title} ${t.genre} ${tr(t.genre)}`).includes(w)));
+      return { p, data, hits, byName: words.some(w => norm(p.nick || '').includes(w)) };
+    }).filter(x => !q || x.hits.length || x.byName).sort((a, b) => b.hits.length - a.hits.length);
+  $('peopleFound').replaceChildren(...found.map(x => personRow(x.p.nick || 'User',
+    [`${tr('Треков')}: ${x.data.tracks.length}`, (x.hits[0] && q) ? x.hits.slice(0, 2).map(t => t.title).join(', ') : (x.p.genres || []).map(g => tr(g)).join(', ')].filter(Boolean).join(' • '),
+    () => openPerson(x.p.id, false))));
+  if (!found.length) $('peopleFound').append(empty(tr('Никого не нашлось.')));
+})(); };
+
+// Чужие данные проверяются: берём только строки и разрешённые ссылки
+function parseShared(text) {
+  let raw; try { raw = JSON.parse(text); } catch {}
+  const all = (Array.isArray(raw?.tracks) ? raw.tracks.slice(0, 800) : []).map(x => typeof x?.t === 'string' ? {
+    title: x.t.slice(0, 150), genre: typeof x.g === 'string' ? x.g.slice(0, 30) : '', liked: x.f === 1,
+    link: typeof x.l === 'string' ? checkLink(x.l) : null } : null);
+  const lists = (Array.isArray(raw?.playlists) ? raw.playlists.slice(0, 50) : [])
+    .filter(p => typeof p?.n === 'string' && Array.isArray(p.i))
+    .map(p => ({ name: p.n.slice(0, 60), tracks: p.i.map(i => all[i]).filter(Boolean) }));
+  return { tracks: all.filter(Boolean), playlists: lists };
+}
+async function importTrack(x) {
+  const known = new Set(tracks.map(t => t.id));
+  const t = await matchTrack({ title: x.title, link: x.link || undefined, genre: x.genre });
+  if (!known.has(t.id)) { t.source = 'Из профиля: ' + $('personName').textContent; await saveTrack(t); }
+  render(); return t;
+}
+function sharedRow(x) {
+  const li = document.createElement('li');
+  const main = el('button', '', 'main', () => x.link ? openExternal(x.link) : toast(x.title));
+  main.append(el('span', x.title), el('small', [tr(x.genre || 'Без жанра'), x.link ? serviceName(x.link) : ''].filter(Boolean).join(' • ')));
+  li.append(el('div', x.link ? '↗' : '♪', 'art accent'), main,
+    el('button', '+', 'heart', async () => showSheet(await importTrack(x))));
+  return li;
+}
+function showTracks(title, list) {
+  $('personListTitle').textContent = title;
+  $('personTracks').replaceChildren(...list.map(sharedRow));
+}
+async function openPerson(id, isFriend) {
+  let profile;
+  try { profile = decode(await db_(`/profiles/${id}`)); }
+  catch (e) {
+    if (e.status !== 403 && e.status !== 404) return alert(errorText(e));
+    if (!isFriend) return alert(tr('Профиль закрыт или заявка ещё не принята.'));
+    return showMenu(tr('Профиль закрыт или заявка ещё не принята.'), [[tr('Удалить из друзей'), guard(() => removeFriend(id))]]);
+  }
+  const data = parseShared(profile.data);
+  $('peopleHome').hidden = true; $('person').hidden = false;
+  $('personName').textContent = profile.nick || 'User';
+  const favorites = data.tracks.filter(t => t.liked);
+  const groups = [[tr('Вся музыка'), data.tracks], [tr('Любимое'), favorites], ...data.playlists.map(p => ['☰ ' + p.name, p.tracks, p])];
+  let current = null;
+  $('personGroups').replaceChildren(...groups.map(([label, list, pl]) => el('button', `${label} (${list.length})`, '', () => {
+    current = pl; showTracks(label, list); $('takePlaylist').hidden = !pl;
+  })));
+  $('takePlaylist').hidden = true; showTracks(tr('Вся музыка'), data.tracks);
+  $('takePlaylist').onclick = async () => {
+    if (!current) return;
+    const p = { id: uid(), name: current.name, ids: [] };
+    for (const x of current.tracks) { const t = await importTrack(x); if (!p.ids.includes(t.id)) p.ids.push(t.id); }
+    await savePl(p); playlists.push(p); render(); toast(tr('Плейлист добавлен'));
+  };
+  $('removeFriend').hidden = !isFriend;
+  $('removeFriend').onclick = guard(() => removeFriend(id));
+  $('hideUser').onclick = () => { prefs.hidden = [...hiddenUsers(), id]; savePrefs(); closePerson(); $('peopleFound').replaceChildren(); };
+}
+function closePerson() { $('person').hidden = true; $('peopleHome').hidden = false; }
+async function removeFriend(id) {
+  await db_(`/friends/${session.uid}/list/${id}`, 'DELETE');
+  closePerson(); await loadFriends();
+}
+$('personBack').onclick = closePerson;
+function peopleView() {
+  const ready = configured() && !!session;
+  $('peopleHint').hidden = ready;
+  $('peopleHint').textContent = tr(configured() ? 'Войдите в аккаунт в настройках.' : 'Онлайн-функции ещё не подключены: нужны настройки Firebase.');
+  $('peopleHome').hidden = !ready; $('person').hidden = true;
+  $('myCode').value = ready ? session.uid : '';
+  if (!ready) for (const id of ['requests', 'friendList', 'peopleFound']) $(id).replaceChildren();
+}
+function findMode(people) {
+  $('services').hidden = people; $('people').hidden = !people;
+  $('modeServices').classList.toggle('active', !people); $('modePeople').classList.toggle('active', people);
+  if (people) { peopleView(); if (session && configured()) guard(async () => { await publish(); await loadFriends(); })(); }
+}
+$('modeServices').onclick = () => findMode(false);
+$('modePeople').onclick = () => findMode(true);
+$('refreshFriends').onclick = guard(loadFriends);
+$('lang').addEventListener('change', () => { accountView(); peopleView(); findMode(false); });
+accountView(); peopleView(); socialReady = true;
 
 applyTheme(); applyLanguage(); showProfile();
 
