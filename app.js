@@ -837,7 +837,7 @@ function searchService(base) {
 const DONATE_URL = 'https://pay.cloudtips.ru/p/3979c751';
 $('donate').onclick = () => DONATE_URL ? openExternal(DONATE_URL) : toast(tr('Ссылка для поддержки скоро появится.'));
 // Канал: сначала прямо в приложении Telegram (без сайта t.me), есть и запасные способы
-const CHANNEL_URL = 'https://t.me/W_W_NEXUS/125';
+const CHANNEL_URL = 'https://t.me/soundcloud_youtube_music_bot';
 const CHANNEL_APP = 'tg://resolve?domain=W_W_NEXUS&post=125';
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); toast(tr('Ссылка скопирована')); }
