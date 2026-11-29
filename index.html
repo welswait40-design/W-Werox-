@@ -31,14 +31,11 @@
       <button class="btn" id="addLink">+ Ссылка</button>
       <button class="btn" id="download">⬇&#xFE0E; Скачать файл по ссылке</button>
     </div>
+    <div id="missingBox" class="card" hidden><p id="missingText"></p><div class="bar"><button class="btn accent" id="findSongs">Найти на телефоне</button><button class="btn" id="getSongs"></button></div></div>
     <input id="search" type="search" placeholder="Фильтр по библиотеке">
     <div id="chips"></div>
     <div class="bar"><button class="btn" id="playLiked">♥ Слушать любимое</button><select id="sort" aria-label="Sort"><option value="new">Сначала новые</option><option value="title">По названию</option><option value="plays">Чаще слушаю</option></select></div>
     <ul id="tracks"></ul>
-  </section>
-  <section id="rec" class="tab" hidden>
-    <div class="hero"><h2>Для вас</h2><p id="taste"></p><button class="btn" id="mix">▶&#xFE0E; Умный микс</button></div>
-    <ul id="recs"></ul>
   </section>
   <section id="find" class="tab" hidden>
     <div class="bar seg"><button id="modeServices" class="active">Сервисы</button><button id="modePeople">Люди</button></div>
@@ -91,13 +88,22 @@
       <ul id="plTracks"></ul>
     </div>
   </section>
+  <section id="support" class="tab" hidden>
+    <div class="support">
+      <div class="bigicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="h" d="M12 10.2C7.6 7.4 7 6 7 4.6a2.6 2.6 0 0 1 5-1 2.6 2.6 0 0 1 5 1c0 1.4-.6 2.8-5 5.6Z"/><path class="c" d="M4 13h13v3.5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5ZM17 14.5h1.2a2.4 2.4 0 0 1 0 4.8H16.4"/></svg></div>
+      <h2>Поддержать автора</h2>
+      <p>W-Werox делает wels wait. Если приложение нравится, можно поддержать любой суммой. Это по желанию: все функции работают и без доната.</p>
+      <button id="donate" class="wide">Поддержать</button>
+      <small id="donateHint">Сумму вы выберете на странице оплаты. Она откроется в браузере.</small>
+    </div>
+  </section>
   <section id="set" class="tab" hidden>
     <h2>Настройки</h2>
     <div class="card profile">
       <label class="ava big" id="ava"><input id="avaFile" type="file" accept="image/*" hidden></label>
       <label class="link">Изменить фото<input id="avaFile2" type="file" accept="image/*" hidden></label>
       <input id="nick" maxlength="30" placeholder="Ваш ник">
-      <small>Профиль хранится только на этом телефоне</small>
+      <small>Ник и аватар попадают в копию аккаунта после входа</small>
     </div>
     <div class="card"><h3>Аккаунт</h3>
       <p id="noConfig" class="hint">Онлайн-функции ещё не подключены: нужны настройки Firebase.</p>
@@ -111,7 +117,7 @@
         <label class="opt"><span>Кто видит мою музыку</span><select id="privacy"><option value="private">Никто</option><option value="friends">Только друзья</option><option value="public">Все пользователи</option></select></label>
         <small>Видны ник, названия треков, жанры, лайки, плейлисты и ссылки. Аудиофайлы не отправляются.</small>
         <h3>Копия библиотеки в аккаунте</h3>
-        <small>Названия, плейлисты, лайки, жанры и ссылки сохраняются в аккаунт, читать эту копию можете только вы. Аудиофайлы не отправляются.</small>
+        <small>Названия, плейлисты, лайки, жанры, ссылки, ник и аватар сохраняются в аккаунт, читать эту копию можете только вы. Сами аудиофайлы не отправляются.</small>
         <p id="syncOff" class="hint" hidden>Автосохранение выключено: сначала восстановите копию или сохраните этот список вместо неё.</p>
         <div class="bar"><button type="button" id="cloudSave">Сохранить в аккаунт</button><button type="button" id="cloudRestore">Восстановить из аккаунта</button></div>
         <div class="bar"><button id="signOut">Выйти</button><button id="deleteAccount">Удалить аккаунт</button></div>
@@ -129,16 +135,16 @@
     <div class="card"><h3>Статистика</h3><div id="stats"></div></div>
     <div class="card"><h3>Резервная копия</h3>
       <div class="bar"><button class="btn accent" id="backup">Сохранить копию</button><label class="btn">Восстановить<input id="restore" type="file" accept=".txt,.json" hidden></label></div>
-      <small>В копии: плейлисты, лайки, жанры, прослушивания и ссылки. Аудиофайлы и профиль не входят.</small>
+      <small>В копии: плейлисты, лайки, жанры, прослушивания, ссылки, ник и аватар. Аудиофайлы не входят.</small>
     </div>
-    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 6.0</p><b>by wels wait</b></div>
+    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 6.3</p><b>by wels wait</b></div>
   </section>
 </main>
 <nav>
   <button data-tab="lib" class="on"><b>♫</b>Музыка</button>
-  <button data-tab="rec"><b>✦</b>Для вас</button>
   <button data-tab="find"><b>⌕</b>Поиск</button>
   <button data-tab="pl"><b>☰</b>Плейлисты</button>
+  <button data-tab="support"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path class="h" d="M12 10.2C7.6 7.4 7 6 7 4.6a2.6 2.6 0 0 1 5-1 2.6 2.6 0 0 1 5 1c0 1.4-.6 2.8-5 5.6Z"/><path class="c" d="M4 13h13v3.5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5ZM17 14.5h1.2a2.4 2.4 0 0 1 0 4.8H16.4"/></svg></b>Автору</button>
   <button data-tab="set"><b>⚙&#xFE0E;</b>Настройки</button>
 </nav>
 <div id="toast" role="status"></div>

@@ -171,6 +171,25 @@ Object.assign(EN, {
   'Заменить копию в аккаунте библиотекой этого телефона?': 'Replace the account copy with the library on this phone?',
   'Библиотека слишком большая для копии в аккаунте.': 'The library is too large for an account copy.',
 });
+Object.assign(EN, {
+  'Названия, плейлисты, лайки, жанры, ссылки, ник и аватар сохраняются в аккаунт, читать эту копию можете только вы. Сами аудиофайлы не отправляются.': 'Titles, playlists, likes, genres, links, nickname and avatar are saved to your account. Only you can read this copy. Audio files themselves are not uploaded.',
+  'Ник и аватар попадают в копию аккаунта после входа': 'After you sign in, your nickname and avatar are included in the account copy',
+  'В копии: плейлисты, лайки, жанры, прослушивания, ссылки, ник и аватар. Аудиофайлы не входят.': 'The copy includes playlists, likes, genres, play counts, links, nickname and avatar. Audio files are not included.',
+  'Песен без файла: {0}': 'Songs without a file: {0}', 'Найти на телефоне': 'Find on this phone', 'Скачать снова ({0})': 'Download again ({0})',
+  'Поискать на этом телефоне песни без файла ({0})? Приложение попросит доступ к аудио.': 'Search this phone for songs without a file ({0})? The app will ask for access to audio.',
+  'Скачать на этот телефон песни: {0}? Сайты: {1}': 'Songs to download to this phone: {0}. Sites: {1}. Continue?',
+  'Ищу песни на телефоне…': 'Searching your phone…', 'Найдено и возвращено песен: {0}': 'Songs found and restored: {0}',
+  'На телефоне подходящих файлов не нашлось. Их можно добавить кнопкой «+ Музыка».': 'No matching files were found. You can add them with “+ Music”.',
+  'Нет доступа к аудио. Разрешите его в настройках приложения или добавьте песни кнопкой «+ Музыка».': 'No access to audio. Allow it in the app settings or add songs with “+ Music”.',
+  'Скачиваю {0} из {1}…': 'Downloading {0} of {1}…', 'Скачано: {0}. Не удалось: {1}.': 'Downloaded: {0}. Failed: {1}.',
+  'Этой песни пока нет на телефоне. Скачать снова?': 'This song is not on this phone yet. Download it again?',
+});
+Object.assign(EN, {
+  'Автору': 'Support', 'Поддержать автора': 'Support the author', 'Поддержать': 'Donate',
+  'W-Werox делает wels wait. Если приложение нравится, можно поддержать любой суммой. Это по желанию: все функции работают и без доната.': 'W-Werox is made by wels wait. If you like the app, you can support it with any amount. It is optional: every feature works without donating.',
+  'Сумму вы выберете на странице оплаты. Она откроется в браузере.': 'You choose the amount on the payment page. It opens in your browser.',
+  'Ссылка для поддержки скоро появится.': 'The support link is coming soon.',
+});
 const tr = (key, ...v) => ((lang === 'en' && EN[key]) || key).replace(/\{(\d)\}/g, (m, i) => v[i]);
 // Источник хранится по-русски, а показывается на выбранном языке
 let sourceText = s => !s ? '' : s.startsWith('Скачано с ') ? tr('Скачано с {0}', s.slice(10)) : tr(s);
@@ -208,7 +227,8 @@ async function addFiles(files, source = 'Файл с телефона') {
   const saved = [];
   for (const f of files) {
     const tags = await readTags(f).catch(() => ({}));
-    const t = { id: uid(), title: f.name.replace(/\.[^.]+$/, ''), added: Date.now(), source, ...tags };
+    const base = f.name.replace(/\.[^.]+$/, '');
+    const t = { id: uid(), title: base, file: base, added: Date.now(), source, ...tags };
     try {
       await new Promise((ok, no) => {
         const tx = db.transaction(['tracks', 'audio'], 'readwrite');
@@ -217,9 +237,10 @@ async function addFiles(files, source = 'Файл с телефона') {
         tx.oncomplete = ok; tx.onabort = () => no(tx.error);
       });
       // Если в плейлисте уже есть трек с таким названием без файла, привязываем его
-      const stub = tracks.find(x => x.missing && norm(x.title) === norm(t.title));
+      const stub = tracks.find(x => x.missing && sameSong(x, base));
       if (stub) {
-        t.liked = stub.liked; t.genre = t.genre || stub.genre;
+        t.title = stub.title; if (stub.url) t.url = stub.url;
+        t.liked = stub.liked; t.plays = stub.plays || 0; t.genre = t.genre || stub.genre;
         await saveTrack(t); await replaceTrack(stub.id, t.id);
       }
       tracks.push(t); saved.push(t);
@@ -230,6 +251,20 @@ async function addFiles(files, source = 'Файл с телефона') {
   return saved;
 }
 const norm = s => s.trim().toLowerCase();
+// Имя файла надёжнее названия: название пользователь мог изменить
+const songKey = s => norm(String(s || '').normalize('NFC'));
+const sameSong = (t, name) => songKey(t.file) === songKey(name) || songKey(t.title) === songKey(name);
+// Возвращает файл в уже существующий трек: плейлисты и лайки остаются на месте
+async function attachFile(t, blob) {
+  const full = { ...t }; delete full.missing;
+  await new Promise((ok, no) => {
+    const tx = db.transaction(['tracks', 'audio'], 'readwrite');
+    tx.objectStore('tracks').put(full);
+    tx.objectStore('audio').put(blob, t.id);
+    tx.oncomplete = ok; tx.onabort = () => no(tx.error);
+  });
+  delete t.missing; render();
+}
 const saveTrack = t => req(store('tracks', 'readwrite').put(t));
 
 /* ---------- Жанры и теги MP3 (ID3v2.3 / 2.4) ---------- */
@@ -274,38 +309,6 @@ async function readTags(file) {
   return out;
 }
 
-/* ---------- Рекомендации по лайкам и прослушиваниям ---------- */
-const artistOf = t => norm(t.artist || (/ [-–—] /.test(t.title) ? t.title.split(/ [-–—] /)[0] : ''));
-const weight = t => (t.liked ? 3 : 0) + Math.min(t.plays || 0, 10) * 0.5;
-function profile() {
-  const genres = {}, artists = {};
-  let total = 0;
-  for (const t of tracks) {
-    const w = weight(t); if (!w) continue;
-    total += w;
-    if (t.genre) genres[t.genre] = (genres[t.genre] || 0) + w;
-    const a = artistOf(t); if (a) artists[a] = (artists[a] || 0) + w;
-  }
-  return { genres, artists, total };
-}
-function score(t, p) {
-  if (!p.total) return 1;
-  return 1 + weight(t) + 8 * (p.genres[t.genre] || 0) / p.total + 4 * (p.artists[artistOf(t)] || 0) / p.total;
-}
-function why(t, p) {
-  if (t.liked) return tr('вам понравилось');
-  if ((t.plays || 0) >= 2) return tr('часто слушаете');
-  if (p.artists[artistOf(t)]) return tr('знакомый исполнитель');
-  if (p.genres[t.genre]) return tr('ваш жанр');
-  return tr('можно попробовать');
-}
-// Случайный порядок, где подходящие треки чаще оказываются выше
-function smartMix() {
-  const p = profile();
-  return tracks.filter(t => !t.link && !t.missing)
-    .map(t => [t.id, Math.pow(Math.random(), 1 / Math.pow(score(t, p), 2))])
-    .sort((a, b) => b[1] - a[1]).map(x => x[0]);
-}
 async function toggleLike(t) { t.liked = !t.liked; await saveTrack(t); render(); }
 function pickGenre(t) {
   showMenu(tr('Жанр'), [...GENRES, 'Без жанра'].map(g => [tr(g), async () => {
@@ -373,7 +376,7 @@ function playAt(i) {
   const id = queue[i];
   const start = url => {
     if (queue[pos] !== id || !url) return;
-    audio.src = url;
+    audio.src = url; burstWanted = true;
     audio.playbackRate = Number(prefs.speed) || 1;
     audio.play().catch(() => {});
     listened = 0; counted = false; lastTime = 0;
@@ -479,6 +482,7 @@ function showMenu(title, items) {
   $('menuTitle').textContent = title;
   $('menuItems').replaceChildren(...items.map(([label, fn]) =>
     el('button', label, '', () => { $('menu').close(); fn(); })));
+  [...$('menuItems').children].forEach((b, i) => b.style.setProperty('--i', Math.min(i, 12)));
   $('menu').showModal();
 }
 function openExternal(url) {
@@ -494,6 +498,7 @@ function row(t, listIds, extra = [], note, i = 0) {
   art.style.background = `linear-gradient(135deg,hsl(${hue(t.title)} 65% 52%),hsl(${(hue(t.title) + 60) % 360} 65% 34%))`;
   const main = el('button', '', 'main', () => {
     if (t.link) openExternal(t.link);
+    else if (t.missing && t.url && window.Android?.download) { if (confirm(tr('Этой песни пока нет на телефоне. Скачать снова?'))) downloadMissing([t]); }
     else if (t.missing) alert(tr('Добавьте файл с таким же названием, и он привяжется автоматически.'));
     else playList(listIds, t.id);
   });
@@ -530,16 +535,14 @@ function render() {
   $('tracks').replaceChildren(...shown.map((t, i) => row(t, shownIds, [], '', i)));
   if (!shown.length) $('tracks').append(empty(tr(tracks.length ? 'Ничего не найдено' : 'Здесь пока тихо. Нажмите «+ Музыка».')));
 
+  const lost = tracks.filter(t => t.missing).length, again = downloadable().length;
+  $('missingBox').hidden = !lost;
+  $('missingText').textContent = tr('Песен без файла: {0}', lost);
+  $('findSongs').hidden = !window.Android?.findSongs;
+  $('getSongs').hidden = !again || !window.Android?.download;
+  $('getSongs').textContent = tr('Скачать снова ({0})', again);
   renderStats();
   if (socialReady) schedulePublish();
-  const p = profile();
-  const top = Object.entries(p.genres).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
-  $('taste').textContent = top.length ? tr('Ваши жанры: ') + top.map(g => tr(g)).join(', ')
-    : tr('Ставьте ♥, слушайте музыку и указывайте жанры, чтобы подборка подстроилась под вас.');
-  const best = [...tracks].sort((a, b) => score(b, p) - score(a, p)).slice(0, 20), bestIds = best.map(t => t.id);
-  $('recs').replaceChildren(...best.map((t, i) => row(t, bestIds, [], why(t, p), i)));
-  if (!best.length) $('recs').append(empty(tr('Сначала добавьте музыку в библиотеку.')));
-
   const fq = norm($('query').value);
   const mine = fq ? tracks.filter(t => norm(`${t.title} ${t.artist || ''} ${t.genre || ''}`).includes(fq)) : [];
   $('foundTitle').hidden = !mine.length;
@@ -587,15 +590,13 @@ function searchService(base) {
   if (!q) return toast(tr('Введите название или исполнителя'));
   openExternal(base(encodeURIComponent(q)));
 }
+// Ссылка на вашу страницу приёма донатов (https://…)
+const DONATE_URL = 'https://pay.cloudtips.ru/p/3979c751';
+$('donate').onclick = () => DONATE_URL ? openExternal(DONATE_URL) : toast(tr('Ссылка для поддержки скоро появится.'));
 $('channel').onclick = () => openExternal('https://t.me/soundcloud_youtube_music_bot');
 $('goSpotify').onclick = () => searchService(q => 'https://open.spotify.com/search/' + q);
 $('goSc').onclick = () => searchService(q => 'https://soundcloud.com/search?q=' + q);
 $('goYt').onclick = () => searchService(q => 'https://music.youtube.com/search?q=' + q);
-$('mix').onclick = () => {
-  const ids = smartMix();
-  if (!ids.length) return alert(tr('Добавьте аудиофайлы в библиотеку.'));
-  shuffle = false; $('shuffle').classList.remove('active'); playList(ids);
-};
 $('files').onchange = async e => { await addFiles([...e.target.files]); e.target.value = ''; };
 async function addLinkTrack(link, title) {
   let t = tracks.find(x => x.link === link);
@@ -620,12 +621,72 @@ function showSheet(t) {
       const p = { id: uid(), name, ids: [] };
       playlists.push(p); await put(p);
     }));
-  if (!$('sheet').open) $('sheet').showModal();
+  [...$('sheetItems').children].forEach((b, i) => b.style.setProperty('--i', Math.min(i, 12)));
+  $('sheet').showModal();
 }
+
+/* ---------- Анимации ---------- */
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+// Шторки закрываются плавно, а не исчезают сразу
+for (const d of [$('sheet'), $('menu')]) {
+  const close = d.close.bind(d), show = d.showModal.bind(d);
+  let timer = 0;
+  const finish = () => { clearTimeout(timer); timer = 0; d.classList.remove('closing'); d.style.translate = ''; close(); };
+  d.close = () => {
+    if (!d.open || timer) return;
+    if (calm.matches) return finish();
+    d.classList.add('closing'); timer = setTimeout(finish, 230);
+  };
+  d.showModal = () => { if (timer) finish(); if (!d.open) show(); };
+  d.querySelector('form').addEventListener('submit', e => { e.preventDefault(); d.close(); });
+  d.addEventListener('cancel', e => { e.preventDefault(); d.close(); });
+}
+// Нижнюю шторку можно смахнуть вниз за верхнюю часть
+let pull = null;
+$('sheet').addEventListener('touchstart', e => {
+  const top = $('sheet').getBoundingClientRect().top;
+  pull = e.touches[0].clientY - top < 80 ? e.touches[0].clientY : null;
+}, { passive: true });
+$('sheet').addEventListener('touchmove', e => {
+  if (pull !== null) $('sheet').style.translate = `0 ${Math.max(0, e.touches[0].clientY - pull)}px`;
+}, { passive: true });
+$('sheet').addEventListener('touchend', e => {
+  if (pull === null) return;
+  const far = e.changedTouches[0].clientY - pull > 90;
+  pull = null;
+  far ? $('sheet').close() : $('sheet').style.translate = '';
+}, { passive: true });
+// Вспышка и летящие ноты при запуске музыки
+function burst() {
+  if (calm.matches || document.hidden) return;
+  const box = $('cover').getBoundingClientRect();
+  const x = box.left + box.width / 2, y = Math.max(box.top, 8) + box.height / 2;
+  for (let i = 0; i < 12; i++) {
+    const note = el('span', ['♪', '♫', '♬', '✦'][i % 4], 'note');
+    const angle = Math.PI * (0.05 + 0.9 * i / 11), far = 70 + Math.random() * 90;
+    note.setAttribute('aria-hidden', 'true');
+    note.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.cos(angle) * far * 1.4}px;--dy:${Math.sin(angle) * far}px;--turn:${Math.random() * 80 - 40}deg;animation-delay:${i * 25}ms`;
+    document.body.append(note);
+    setTimeout(() => note.remove(), 1500);
+  }
+  const island = $('island');
+  island.classList.remove('start'); void island.offsetWidth; island.classList.add('start');
+}
+let burstWanted = false;
+audio.addEventListener('playing', () => { if (burstWanted) { burstWanted = false; requestAnimationFrame(burst); } });
+// Круги от нажатия на кнопки
+document.addEventListener('pointerdown', e => {
+  const target = e.target.closest?.('button, .btn');
+  if (!target || calm.matches) return;
+  const wave = el('span', '', 'wave');
+  wave.style.left = e.clientX + 'px'; wave.style.top = e.clientY + 'px';
+  (target.closest('dialog') || document.body).append(wave);
+  setTimeout(() => wave.remove(), 550);
+}, { passive: true });
 
 /* ---------- Скачивание аудиофайла по прямой ссылке ---------- */
 const SERVICE_HOSTS = /(^|\.)(spotify\.com|spotify\.link|scdn\.co|spotifycdn\.com|soundcloud\.com|sndcdn\.com|youtube\.com|youtu\.be|googlevideo\.com)$/i;
-let downloadName = null;
+let downloadName = null, downloadUrl = '', downloadJob = null;
 $('download').onclick = () => {
   if (downloadName) return toast(tr('Подождите, файл ещё скачивается'));
   const raw = (prompt(tr('Прямая ссылка на аудиофайл, который вам разрешено скачать (https://…/song.mp3):')) || '').trim();
@@ -637,22 +698,104 @@ $('download').onclick = () => {
   if (!window.Android?.download) return alert(tr('Скачивание работает только в приложении.'));
   let name = u.pathname.split('/').pop();
   try { name = decodeURIComponent(name); } catch {}
-  downloadName = name || tr('Трек');
+  downloadName = name || tr('Трек'); downloadUrl = u.href;
   toast(tr('Скачиваю…'));
   window.Android.download(u.href);
 };
 window.downloadDone = async (ok, info) => {
-  const name = downloadName; downloadName = null;
-  if (!ok) return alert(info);
-  try {
+  const name = downloadName, url = downloadUrl, job = downloadJob;
+  downloadName = null; downloadJob = null;
+  let done = false;
+  if (ok) try {
     const res = await fetch('/download/file');
     if (!res.ok) throw 0;
-    const blob = await res.blob();
-    const [t] = await addFiles([new File([blob], name, { type: info.split('|')[0] })], 'Скачано с ' + info.split('|')[1]);
-    if (t) showSheet(t);
-  } catch { alert(tr('Не удалось сохранить скачанный файл.')); }
-  window.Android.downloadSaved();
+    const blob = await res.blob(), [type, host] = info.split('|');
+    if (job) {
+      if (tracks.includes(job.track)) await attachFile(job.track, new File([blob], name, { type }));
+    } else {
+      const [t] = await addFiles([new File([blob], name, { type })], 'Скачано с ' + host);
+      if (t) { t.url = url; await saveTrack(t); render(); showSheet(t); }
+    }
+    done = true;
+  } catch { if (!job) alert(tr('Не удалось сохранить скачанный файл.')); }
+  else if (!job) alert(info);
+  if (ok) window.Android.downloadSaved();
+  job?.finish(done);
 };
+
+/* ---------- Возврат песен: новый телефон или переустановка ---------- */
+// Ссылка берётся только из вашей собственной копии библиотеки
+function cleanUrl(s) {
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:' && s.length < 2000 && !SERVICE_HOSTS.test(u.hostname.replace(/\.$/, '')) ? u.href : '';
+  } catch { return ''; }
+}
+let restoring = false;
+async function downloadMissing(list) {
+  if (restoring || downloadName) return toast(tr('Подождите, файл ещё скачивается'));
+  restoring = true;
+  let good = 0, bad = 0;
+  for (const [i, t] of list.entries()) {
+    if (!t.missing || !tracks.includes(t)) continue;
+    toast(tr('Скачиваю {0} из {1}…', i + 1, list.length));
+    const done = await new Promise(finish => {
+      downloadName = t.file || t.title; downloadUrl = t.url; downloadJob = { track: t, finish };
+      window.Android.download(t.url);
+    });
+    done ? good++ : bad++;
+  }
+  restoring = false;
+  if (list.length > 1 || bad) alert(tr('Скачано: {0}. Не удалось: {1}.', good, bad));
+}
+let songsWaiter = null;
+function findOnPhone() {
+  if (songsWaiter || !window.Android?.findSongs) return Promise.resolve();
+  toast(tr('Ищу песни на телефоне…'));
+  return new Promise(done => { songsWaiter = done; window.Android.findSongs(); });
+}
+window.songsFound = async (ok, json) => {
+  const done = songsWaiter; songsWaiter = null;
+  let found = 0;
+  try {
+    if (!ok) alert(tr('Нет доступа к аудио. Разрешите его в настройках приложения или добавьте песни кнопкой «+ Музыка».'));
+    else {
+      const onPhone = new Map();
+      for (const [id, file] of JSON.parse(json)) {
+        const key = songKey(String(file).replace(/\.[^.]+$/, ''));
+        if (!onPhone.has(key)) onPhone.set(key, [id, file]);
+      }
+      for (const t of tracks.filter(t => t.missing)) {
+        const hit = onPhone.get(songKey(t.file)) || onPhone.get(songKey(t.title));
+        if (!hit) continue;
+        try {
+          const res = await fetch('/media/' + Number(hit[0]));
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          if (!blob.size) continue;
+          await attachFile(t, new File([blob], String(hit[1]), { type: res.headers.get('content-type') || 'audio/mpeg' }));
+          found++;
+        } catch {}
+      }
+      alert(found ? tr('Найдено и возвращено песен: {0}', found) : tr('На телефоне подходящих файлов не нашлось. Их можно добавить кнопкой «+ Музыка».'));
+    }
+  } finally { done?.(found); }
+};
+const downloadable = () => tracks.filter(t => t.missing && t.url);
+// Сначала ищем файлы на самом телефоне, и только остальное предлагаем скачать
+async function offerMissing() {
+  const lost = tracks.filter(t => t.missing).length;
+  if (lost && window.Android?.findSongs && confirm(tr('Поискать на этом телефоне песни без файла ({0})? Приложение попросит доступ к аудио.', lost))) await findOnPhone();
+  await offerDownload();
+}
+async function offerDownload() {
+  const list = downloadable();
+  if (!list.length || !window.Android?.download) return;
+  const sites = [...new Set(list.map(t => new URL(t.url).hostname))].slice(0, 5).join(', ');
+  if (confirm(tr('Скачать на этот телефон песни: {0}? Сайты: {1}', list.length, sites))) await downloadMissing(list);
+}
+$('findSongs').onclick = async () => { await findOnPhone(); };
+$('getSongs').onclick = offerDownload;
 $('addLink').onclick = () => {
   const raw = prompt(tr('Ссылка на Spotify, SoundCloud или YouTube Music:')); if (!raw) return;
   const link = checkLink(raw);
@@ -794,7 +937,7 @@ async function setAvatar(e) {
     const img = await createImageBitmap(file), side = Math.min(img.width, img.height);
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256;
     canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
-    prefs.avatar = canvas.toDataURL('image/jpeg', 0.85); savePrefs(); showProfile();
+    prefs.avatar = canvas.toDataURL('image/jpeg', 0.85); savePrefs(); showProfile(); schedulePublish();
   } catch { alert(tr('Не удалось открыть фото.')); }
 }
 $('avaFile').onchange = $('avaFile2').onchange = setAvatar;
@@ -809,8 +952,8 @@ $('lang').onchange = e => {
 
 /* ---------- Резервная копия ---------- */
 function backupText(space) {
-  const brief = t => ({ title: t.title, link: t.link, genre: t.genre, liked: !!t.liked, plays: t.plays || 0 });
-  return JSON.stringify({ app: 'W-Werox', tracks: tracks.map(brief),
+  const brief = t => ({ title: t.title, file: t.file, url: t.url, source: t.source, link: t.link, genre: t.genre, liked: !!t.liked, plays: t.plays || 0 });
+  return JSON.stringify({ app: 'W-Werox', profile: { nick: prefs.nick || '', avatar: prefs.avatar || '' }, tracks: tracks.map(brief),
     playlists: playlists.map(p => ({ name: p.name, tracks: p.ids.map(byId).filter(Boolean).map(brief) })) }, null, space);
 }
 $('backup').onclick = async () => {
@@ -819,7 +962,7 @@ $('backup').onclick = async () => {
   window.lastBackup = text;
 };
 // Находит трек по ссылке или названию, а если его нет, создаёт заготовку
-async function matchTrack(x) {
+async function matchTrack(x, own = false) {
   if (typeof x?.title !== 'string') return null;
   const link = typeof x.link === 'string' ? checkLink(x.link) : null;
   let t = tracks.find(y => link ? y.link === link : !y.link && norm(y.title) === norm(x.title));
@@ -827,13 +970,29 @@ async function matchTrack(x) {
     t = { id: uid(), title: x.title, added: Date.now(), genre: GENRES.includes(x.genre) ? x.genre : '', ...(link ? { link } : { missing: true }) };
     await saveTrack(t); tracks.push(t);
   }
+  if (own && !t.link) {
+    if (!t.file && typeof x.file === 'string') t.file = x.file.slice(0, 300);
+    const url = typeof x.url === 'string' ? cleanUrl(x.url) : '';
+    if (!t.url && url) t.url = url;
+    if (!t.source && typeof x.source === 'string') t.source = x.source.slice(0, 120);
+    await saveTrack(t);
+  }
   return t;
+}
+// Ник и аватар возвращаются, если на этом телефоне свои ещё не заданы
+function restoreProfile(p) {
+  if (!p) return;
+  if (!prefs.nick && typeof p.nick === 'string') prefs.nick = p.nick.slice(0, 30);
+  if (!prefs.avatar && typeof p.avatar === 'string' && p.avatar.length < 200000
+    && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(p.avatar)) prefs.avatar = p.avatar;
+  savePrefs(); showProfile();
 }
 async function restoreData(data) {
   if (data.app !== 'W-Werox' || !Array.isArray(data.tracks) || !Array.isArray(data.playlists)) throw new Error('bad backup');
+  restoreProfile(data.profile);
   let count = 0;
   for (const x of data.tracks) {
-    const t = await matchTrack(x); if (!t) continue;
+    const t = await matchTrack(x, true); if (!t) continue;
     t.liked = t.liked || x.liked === true;
     t.plays = Math.max(t.plays || 0, Number(x.plays) || 0);
     if (!t.genre && GENRES.includes(x.genre)) t.genre = x.genre;
@@ -843,7 +1002,7 @@ async function restoreData(data) {
     if (typeof item?.name !== 'string' || !Array.isArray(item.tracks)) continue;
     let p = playlists.find(y => y.name === item.name);
     if (!p) { p = { id: uid(), name: item.name, ids: [] }; playlists.push(p); }
-    for (const x of item.tracks) { const t = await matchTrack(x); if (t && !p.ids.includes(t.id)) p.ids.push(t.id); }
+    for (const x of item.tracks) { const t = await matchTrack(x, true); if (t && !p.ids.includes(t.id)) p.ids.push(t.id); }
     await savePl(p);
   }
   render(); return count;
@@ -853,7 +1012,8 @@ $('restore').onchange = async e => {
   try {
     const count = await restoreData(JSON.parse(await file.text()));
     alert(tr('Копия восстановлена. Треков обновлено: {0}', count));
-  } catch { alert(tr('Не получилось прочитать копию.')); }
+  } catch { return alert(tr('Не получилось прочитать копию.')); }
+  await offerMissing();
 };
 
 /* ---------- Аккаунт, друзья и открытые профили (Firebase REST) ---------- */
@@ -957,6 +1117,7 @@ async function syncAfterLogin() {
   if (cloud) await restoreData(JSON.parse(cloud));
   session.synced = true; saveSession(); accountView();
   await saveCloud(); await publish();
+  if (cloud) offerMissing();
 }
 $('cloudSave').onclick = guard(async () => {
   if (!session.synced && await readCloud() && !confirm(tr('Заменить копию в аккаунте библиотекой этого телефона?'))) return;
@@ -969,6 +1130,7 @@ $('cloudRestore').onclick = guard(async () => {
   const count = await restoreData(JSON.parse(cloud));
   session.synced = true; saveSession(); accountView();
   await saveCloud(); await publish(); alert(tr('Копия восстановлена. Треков обновлено: {0}', count));
+  offerMissing();
 });
 
 /* --- Регистрация и вход --- */
