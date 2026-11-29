@@ -832,7 +832,7 @@ function searchService(base) {
 // Ссылка на вашу страницу приёма донатов (https://…)
 const DONATE_URL = 'https://pay.cloudtips.ru/p/3979c751';
 $('donate').onclick = () => DONATE_URL ? openExternal(DONATE_URL) : toast(tr('Ссылка для поддержки скоро появится.'));
-$('channel').onclick = () => openExternal('https://soundcloud_youtube_music_bot);
+$('channel').onclick = () => openExternal('https://soundcloud_youtube_music_bot');
 $('goSpotify').onclick = () => searchService(q => 'https://open.spotify.com/search/' + q);
 $('goSc').onclick = () => searchService(q => 'https://soundcloud.com/search?q=' + q);
 $('goYt').onclick = () => searchService(q => 'https://music.youtube.com/search?q=' + q);
