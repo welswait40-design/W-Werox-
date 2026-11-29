@@ -21,6 +21,8 @@
                 <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity>
+        <provider android:name=".MainActivity$ShareProvider" android:authorities="ru.mymusic.app.share"
+            android:exported="false" android:grantUriPermissions="true"/>
         <service android:name=".PlayerService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
     </application>
 </manifest>

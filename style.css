@@ -160,4 +160,19 @@ nav button.on svg .h{fill:#fff}
 #donate{background:linear-gradient(120deg,#f59e0b,#ec4899,#8b5cf6,#f59e0b);background-size:300% 100%;animation:flow 6s linear infinite;border:0;color:#fff;font-weight:700;font-size:18px;padding:16px}
 @keyframes halo{from{box-shadow:0 0 0 0 #ec489988}to{box-shadow:0 0 0 26px #ec489900}}
 @keyframes floaty{50%{transform:translateY(-2px) scale(1.14)}}
+/* Свой фон */
+html{background:var(--bg)}
+#wall{position:fixed;inset:0;z-index:-1;display:none;background-size:cover;background-position:center;pointer-events:none}
+#wall::after{content:'';position:absolute;inset:0;background:var(--bg);opacity:var(--dim,.55)}
+html.custom-bg #wall{display:block}
+html.custom-bg body{background:transparent!important}
+#bgDim{flex:1;max-width:55%}
+/* Обложки и звук песни */
+#islandRow #cover.pic{background-size:cover;background-position:center}
+#cover.pic .eq{background:#0007;border-radius:8px;padding:3px 4px}
+#fxNow{margin:4px 0 8px}
+#fx{width:min(94vw,440px)}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.slider{display:block;margin:16px 0}.slider>span{display:flex;justify-content:space-between;margin-bottom:6px}
+.slider input{width:100%;accent-color:var(--a);height:30px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

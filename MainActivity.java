@@ -3,6 +3,18 @@ package ru.mymusic.app;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ContentUris;
+import android.content.ClipData;
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.MatrixCursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.ParcelFileDescriptor;
+import android.os.Parcelable;
+import android.provider.OpenableColumns;
+import android.util.Base64;
+import java.io.FileNotFoundException;
+import java.util.ArrayList;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.provider.MediaStore;
@@ -35,6 +47,9 @@ public class MainActivity extends Activity {
     private String playlistText;
     private String sharedText;
     private boolean pageReady;
+    private OutputStream shareOut;
+    private File shareFile;
+    private final ArrayList<File> shareFiles = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -259,6 +274,81 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Отправка песен через системное меню «Поделиться». Копии лежат во временной папке приложения
+    private static File shareDir(android.content.Context context) { return new File(context.getCacheDir(), "share"); }
+
+    private static String mimeOf(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        if (n.endsWith(".txt")) return "text/plain";
+        if (n.endsWith(".mp3")) return "audio/mpeg";
+        if (n.endsWith(".m4a")) return "audio/mp4";
+        if (n.endsWith(".flac")) return "audio/flac";
+        if (n.endsWith(".ogg")) return "audio/ogg";
+        if (n.endsWith(".wav")) return "audio/wav";
+        if (n.endsWith(".aac")) return "audio/aac";
+        if (n.endsWith(".webm")) return "audio/webm";
+        return "application/octet-stream";
+    }
+
+    private void sendShared() {
+        if (shareFiles.isEmpty()) return;
+        ArrayList<Parcelable> uris = new ArrayList<>();
+        ClipData clip = null;
+        for (File f : shareFiles) {
+            Uri u = new Uri.Builder().scheme("content").authority(getPackageName() + ".share").appendPath(f.getName()).build();
+            uris.add(u);
+            if (clip == null) clip = ClipData.newRawUri("", u);
+            else clip.addItem(new ClipData.Item(u));
+        }
+        boolean one = uris.size() == 1;
+        Intent send = new Intent(one ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE)
+                .setType(one ? mimeOf(shareFiles.get(0).getName()) : "*/*");
+        if (one) send.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+        else send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        send.setClipData(clip);
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        Intent chooser = Intent.createChooser(send, tr("Send", "Отправить"));
+        chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivity(chooser); }
+        catch (Exception e) { toast(tr("Could not send the files", "Не удалось отправить файлы")); }
+    }
+
+    // Только чтение и только файлы из временной папки, доступ выдаётся тому, кому пользователь отправил
+    public static class ShareProvider extends ContentProvider {
+        private File find(Uri uri) throws FileNotFoundException {
+            String name = uri.getLastPathSegment();
+            if (name == null || name.contains("/") || name.startsWith(".")) throw new FileNotFoundException();
+            File f = new File(shareDir(getContext()), name);
+            if (!f.isFile()) throw new FileNotFoundException();
+            return f;
+        }
+        @Override public boolean onCreate() { return true; }
+        @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+            if (!"r".equals(mode)) throw new FileNotFoundException("read only");
+            return ParcelFileDescriptor.open(find(uri), ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+        @Override public String getType(Uri uri) {
+            String name = uri.getLastPathSegment();
+            return name == null ? "application/octet-stream" : mimeOf(name);
+        }
+        @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
+            String[] columns = projection != null ? projection : new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
+            MatrixCursor cursor = new MatrixCursor(columns);
+            try {
+                File f = find(uri);
+                Object[] row = new Object[columns.length];
+                for (int i = 0; i < columns.length; i++)
+                    row[i] = OpenableColumns.DISPLAY_NAME.equals(columns[i]) ? f.getName()
+                            : OpenableColumns.SIZE.equals(columns[i]) ? (Object) f.length() : null;
+                cursor.addRow(row);
+            } catch (FileNotFoundException ignored) { }
+            return cursor;
+        }
+        @Override public Uri insert(Uri uri, ContentValues values) { return null; }
+        @Override public int delete(Uri uri, String selection, String[] args) { return 0; }
+        @Override public int update(Uri uri, ContentValues values, String selection, String[] args) { return 0; }
+    }
+
     private void toast(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
 
     private class Bridge {
@@ -279,6 +369,48 @@ public class MainActivity extends Activity {
                 if (canReadAudio()) listSongs();
                 else requestPermissions(new String[]{audioPermission()}, AUDIO);
             });
+        }
+        @JavascriptInterface
+        public boolean shareBegin(String name, boolean first) {
+            try {
+                if (shareOut != null) { shareOut.close(); shareOut = null; }
+                File dir = shareDir(MainActivity.this);
+                if (first) {
+                    File[] old = dir.listFiles();
+                    if (old != null) for (File f : old) f.delete();
+                    shareFiles.clear();
+                }
+                if (!dir.isDirectory() && !dir.mkdirs()) return false;
+                String safe = new File(name).getName();
+                if (safe.isEmpty() || safe.startsWith(".")) return false;
+                shareFile = new File(dir, safe);
+                shareOut = new FileOutputStream(shareFile);
+                return true;
+            } catch (Exception e) { return false; }
+        }
+        @JavascriptInterface
+        public boolean shareChunk(String data) {
+            try { shareOut.write(Base64.decode(data, Base64.DEFAULT)); return true; }
+            catch (Exception e) { return false; }
+        }
+        @JavascriptInterface
+        public boolean shareEnd() {
+            try { shareOut.close(); shareOut = null; shareFiles.add(shareFile); return true; }
+            catch (Exception e) { return false; }
+        }
+        @JavascriptInterface
+        public void shareSend() { runOnUiThread(() -> sendShared()); }
+        @JavascriptInterface
+        public void setCover(String data) {
+            Bitmap picture = null;
+            try {
+                if (data != null && !data.isEmpty()) {
+                    byte[] bytes = Base64.decode(data.substring(data.indexOf(',') + 1), Base64.DEFAULT);
+                    picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                }
+            } catch (Exception ignored) { }
+            final Bitmap result = picture;
+            runOnUiThread(() -> PlayerService.cover = result);
         }
         @JavascriptInterface
         public void downloadSaved() { downloadFile().delete(); }

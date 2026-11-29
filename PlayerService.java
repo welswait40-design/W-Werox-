@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
 import android.media.AudioManager;
@@ -27,6 +28,10 @@ public class PlayerService extends Service {
     static long durationMs;
     static float speed = 1f;
     static boolean english = true;
+    static Bitmap cover;
+
+    // Обложка песни, а если её нет, значок приложения
+    private Bitmap art() { return cover != null ? cover : BitmapFactory.decodeResource(getResources(), R.drawable.icon); }
 
     private static String t(String en, String ru) { return english ? en : ru; }
 
@@ -78,8 +83,7 @@ public class PlayerService extends Service {
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs)
-                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,
-                        BitmapFactory.decodeResource(getResources(), R.drawable.icon))
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art())
                 .build());
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
@@ -106,7 +110,7 @@ public class PlayerService extends Service {
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, "player")
                 .setSmallIcon(android.R.drawable.ic_media_play)
-                .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.drawable.icon))
+                .setLargeIcon(art())
                 .setContentTitle(title)
                 .setContentText(subtitle)
                 .setContentIntent(open)

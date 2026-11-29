@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="wall" aria-hidden="true"></div>
 <div id="island" class="off">
   <div id="islandRow">
     <button id="cover" aria-label="Развернуть плеер"><span class="eq"><i></i><i></i><i></i></span></button>
@@ -18,6 +19,7 @@
   <div id="more"><div>
     <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка">
     <div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+    <button id="fxNow" class="wide">🎚 Настроить звук этой песни</button>
     <div class="extra"><button id="shuffle">Перемешать</button><button id="likeNow" aria-label="Лайк">♡</button><button id="repeat">Повтор</button></div>
   </div></div>
   <div id="bar"><i id="fill"></i></div>
@@ -83,8 +85,10 @@
       <div class="bar">
         <button class="btn accent" id="playPl">▶&#xFE0E; Слушать</button>
         <button class="btn" id="sharePl">Поделиться</button>
+        <button class="btn" id="sendPl">Отправить с песнями</button>
         <button class="btn" id="delPl">Удалить</button>
       </div>
+      <small class="hint">«Поделиться» отправляет только список. «Отправить с песнями» отправляет список и файлы. Получатель импортирует playlist.txt и добавляет песни через «+ Музыка».</small>
       <ul id="plTracks"></ul>
     </div>
   </section>
@@ -126,6 +130,9 @@
     <div class="card"><h3>Оформление</h3>
       <label class="opt"><span>Светлая тема</span><input type="checkbox" id="light" class="switch"></label>
       <div class="opt"><span>Цвет акцента</span><div id="accents"></div></div>
+      <div class="opt"><span>Свой фон</span><div class="row"><label class="btn">Выбрать фото<input id="bgFile" type="file" accept="image/*" hidden></label><button id="bgRemove" class="btn" hidden>Убрать</button></div></div>
+      <label class="opt" id="bgDimRow" hidden><span>Затемнение фона</span><input type="range" id="bgDim" min="20" max="85"></label>
+      <small>Фон хранится только на этом телефоне.</small>
       <label class="opt"><span>Язык</span><select id="lang"><option value="en">English</option><option value="ru">Русский</option></select></label>
     </div>
     <div class="card"><h3>Плеер</h3>
@@ -137,7 +144,7 @@
       <div class="bar"><button class="btn accent" id="backup">Сохранить копию</button><label class="btn">Восстановить<input id="restore" type="file" accept=".txt,.json" hidden></label></div>
       <small>В копии: плейлисты, лайки, жанры, прослушивания, ссылки, ник и аватар. Аудиофайлы не входят.</small>
     </div>
-    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 6.3</p><b>by wels wait</b></div>
+    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 7.0</p><b>by wels wait</b></div>
   </section>
 </main>
 <nav>
@@ -150,6 +157,12 @@
 <div id="toast" role="status"></div>
 <dialog id="sheet"><div class="grip"></div><small id="sheetSource"></small><h3 id="sheetTitle"></h3><p>Добавить в…</p><div id="sheetItems"></div><form method="dialog"><button class="btn wide">Только в библиотеку</button></form></dialog>
 <audio id="audio" preload="auto"></audio>
+<dialog id="fx"><div class="grip"></div><small>Настроить звук</small><h3 id="fxTitle"></h3>
+  <div class="presets"><button id="pBass">🔊 Bass boosted</button><button id="pFast">⚡ Speed up</button><button id="pSlow">🌙 Slowed</button><button id="pNone">Обычный</button></div>
+  <label class="slider"><span><span>Бас</span><b id="fxBassVal"></b></span><input id="fxBass" type="range" min="0" max="15" step="1"></label>
+  <label class="slider"><span><span>Скорость и тон</span><b id="fxSpeedVal"></b></span><input id="fxSpeed" type="range" min="50" max="150" step="5"></label>
+  <small>Настройка сохраняется только для этой песни. Сам файл не меняется.</small>
+  <form method="dialog"><button class="btn wide">Готово</button></form></dialog>
 <dialog id="menu"><h3 id="menuTitle"></h3><div id="menuItems"></div><form method="dialog"><button class="btn wide">Закрыть</button></form></dialog>
 <script src="app.js"></script>
 </body>

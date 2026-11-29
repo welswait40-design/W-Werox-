@@ -190,6 +190,19 @@ Object.assign(EN, {
   'Сумму вы выберете на странице оплаты. Она откроется в браузере.': 'You choose the amount on the payment page. It opens in your browser.',
   'Ссылка для поддержки скоро появится.': 'The support link is coming soon.',
 });
+Object.assign(EN, {
+  'Настроить звук': 'Sound settings', 'Настроить звук этой песни': 'Sound settings for this song', 'Бас': 'Bass', 'Скорость и тон': 'Speed and pitch', 'Обычный': 'Normal', 'Готово': 'Done',
+  'Настройка сохраняется только для этой песни. Сам файл не меняется.': 'Saved for this song only. The file itself is not changed.',
+  'Свой фон': 'Custom background', 'Выбрать фото': 'Choose photo', 'Убрать': 'Remove', 'Затемнение фона': 'Background dimming', 'Фон хранится только на этом телефоне.': 'The background stays on this phone only.',
+  'Не удалось сохранить фон.': 'Could not save the background.',
+  'Отправить файл песни': 'Send song file', 'Отправить с песнями': 'Send with songs',
+  'Здесь нет песен с файлами для отправки.': 'There are no song files to send here.',
+  'Слишком много за один раз: не больше 50 песен и 200 МБ.': 'Too much at once: up to 50 songs and 200 MB.',
+  'Готовлю файлы…': 'Preparing files…', 'Не удалось подготовить файлы. Проверьте свободное место.': 'Could not prepare the files. Check free space.',
+  'Песен без файла не будет в отправке: {0}. Продолжить?': 'Songs without a file will not be sent: {0}. Continue?',
+  'Отправка файлов здесь не поддерживается.': 'Sending files is not supported here.',
+  '«Поделиться» отправляет только список. «Отправить с песнями» отправляет список и файлы. Получатель импортирует playlist.txt и добавляет песни через «+ Музыка».': '“Share” sends only the list. “Send with songs” sends the list and the files. The recipient imports playlist.txt and adds the songs with “+ Music”.',
+});
 const tr = (key, ...v) => ((lang === 'en' && EN[key]) || key).replace(/\{(\d)\}/g, (m, i) => v[i]);
 // Источник хранится по-русски, а показывается на выбранном языке
 let sourceText = s => !s ? '' : s.startsWith('Скачано с ') ? tr('Скачано с {0}', s.slice(10)) : tr(s);
@@ -240,14 +253,14 @@ async function addFiles(files, source = 'Файл с телефона') {
       const stub = tracks.find(x => x.missing && sameSong(x, base));
       if (stub) {
         t.title = stub.title; if (stub.url) t.url = stub.url;
-        t.liked = stub.liked; t.plays = stub.plays || 0; t.genre = t.genre || stub.genre;
+        t.liked = stub.liked; t.plays = stub.plays || 0; if (stub.fx) t.fx = stub.fx; t.genre = t.genre || stub.genre;
         await saveTrack(t); await replaceTrack(stub.id, t.id);
       }
       tracks.push(t); saved.push(t);
     } catch { failed++; }
   }
   if (failed) alert(tr('Не удалось сохранить файлов: {0}. Проверьте свободное место.', failed));
-  render();
+  render(); ensureCovers();
   return saved;
 }
 const norm = s => s.trim().toLowerCase();
@@ -263,9 +276,103 @@ async function attachFile(t, blob) {
     tx.objectStore('audio').put(blob, t.id);
     tx.oncomplete = ok; tx.onabort = () => no(tx.error);
   });
-  delete t.missing; render();
+  delete t.missing; delete t.coverChecked; render(); ensureCovers();
 }
 const saveTrack = t => req(store('tracks', 'readwrite').put(t));
+
+/* ---------- Обложки, вшитые в аудиофайлы ---------- */
+const ascii = (a, i, n) => String.fromCharCode(...a.subarray(i, i + n));
+const u32 = (a, i) => a[i] * 16777216 + (a[i + 1] << 16) + (a[i + 2] << 8) + a[i + 3];
+const bytesOf = async (blob, from, to) => new Uint8Array(await blob.slice(from, to).arrayBuffer());
+function apicImage(d) {
+  const enc = d[0]; let i = d.indexOf(0, 1) + 1;   // после MIME
+  if (i <= 0) return null;
+  i++;                                             // тип картинки
+  if (enc === 1 || enc === 2) { while (i + 1 < d.length && (d[i] || d[i + 1])) i += 2; i += 2; }
+  else { while (i < d.length && d[i]) i++; i++; }
+  return i < d.length ? d.subarray(i) : null;
+}
+async function findPicture(blob) {
+  const h = await bytesOf(blob, 0, 12);
+  if (ascii(h, 0, 3) === 'ID3' && (h[3] === 3 || h[3] === 4)) {
+    const safe = (a, i) => (a[i] << 21) | (a[i + 1] << 14) | (a[i + 2] << 7) | a[i + 3];
+    const d = await bytesOf(blob, 10, 10 + Math.min(safe(h, 6), 12e6));
+    for (let i = 0; i + 10 <= d.length;) {
+      const id = ascii(d, i, 4), size = h[3] === 4 ? safe(d, i + 4) : u32(d, i + 4);
+      if (!/^[A-Z0-9]{4}$/.test(id) || size <= 0 || i + 10 + size > d.length) break;
+      if (id === 'APIC') return apicImage(d.subarray(i + 10, i + 10 + size));
+      i += 10 + size;
+    }
+  } else if (ascii(h, 0, 4) === 'fLaC') {
+    for (let at = 4, n = 0; n < 64; n++) {
+      const b = await bytesOf(blob, at, at + 4); if (b.length < 4) break;
+      const size = (b[1] << 16) + (b[2] << 8) + b[3];
+      if ((b[0] & 127) === 6) {
+        const d = await bytesOf(blob, at + 4, at + 4 + size);
+        let i = 8 + u32(d, 4); i += 4 + u32(d, i) + 16;
+        return d.subarray(i + 4, i + 4 + u32(d, i));
+      }
+      if (b[0] & 128) break;
+      at += 4 + size;
+    }
+  } else if (ascii(h, 4, 4) === 'ftyp') {
+    for (let at = 0, n = 0; at < blob.size && n < 64; n++) {
+      const b = await bytesOf(blob, at, at + 16); if (b.length < 8) break;
+      let size = u32(b, 0);
+      if (size === 1) size = u32(b, 8) * 4294967296 + u32(b, 12);
+      if (size < 8) break;
+      if (ascii(b, 4, 4) === 'moov') return mp4Picture(await bytesOf(blob, at + 8, at + Math.min(size, 16e6)));
+      at += size;
+    }
+  }
+  return null;
+}
+function mp4Picture(d, path = ['udta', 'meta', 'ilst', 'covr', 'data']) {
+  for (let i = 0; i + 8 <= d.length;) {
+    const size = u32(d, i); if (size < 8) break;
+    if (ascii(d, i + 4, 4) === path[0]) {
+      const body = d.subarray(i + 8, i + size);
+      if (path.length === 1) return body.subarray(8);
+      return mp4Picture(path[0] === 'meta' ? body.subarray(4) : body, path.slice(1));
+    }
+    i += size;
+  }
+  return null;
+}
+// Уменьшаем до квадрата, чтобы список не тормозил
+async function squareJpeg(source, side) {
+  const img = await createImageBitmap(source), s = Math.min(img.width, img.height);
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = side;
+  canvas.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, side, side);
+  return canvas.toDataURL('image/jpeg', 0.82);
+}
+let coverJob = null;
+function ensureCovers() {
+  if (coverJob) return coverJob;
+  coverJob = (async () => {
+    let t, changed = 0;
+    while ((t = tracks.find(x => !x.link && !x.missing && !x.coverChecked))) {
+      let cover = '';
+      try {
+        const blob = await req(store('audio').get(t.id));
+        const picture = blob && await findPicture(blob);
+        if (picture?.length) cover = await squareJpeg(new Blob([picture]), 192);
+      } catch {}
+      t.coverChecked = true;
+      if (!tracks.includes(t)) continue;
+      if (cover) { t.cover = cover; changed++; }
+      await saveTrack(t);
+      if (cover && queue[pos] === t.id) { showCover(t); syncNative(); }
+      if (changed === 4) { changed = 0; render(); }
+    }
+    if (changed) render();
+  })().catch(() => {}).finally(() => { coverJob = null; });
+  return coverJob;
+}
+function showCover(t) {
+  $('cover').style.backgroundImage = t?.cover ? `url(${t.cover})` : '';
+  $('cover').classList.toggle('pic', !!t?.cover);
+}
 
 /* ---------- Жанры и теги MP3 (ID3v2.3 / 2.4) ---------- */
 const GENRES = ['Поп', 'Рэп и хип-хоп', 'Рок', 'Метал', 'Электроника', 'R&B', 'Инди', 'Фонк', 'Джаз', 'Классика', 'Шансон', 'Другое'];
@@ -370,6 +477,77 @@ async function preload() {
   for (const [id, u] of urls) if (!keep.includes(id)) { URL.revokeObjectURL(u); urls.delete(id); }
   await Promise.all(keep.map(loadUrl));
 }
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// speed = 0 означает «как в общих настройках»
+function fxOf(t) {
+  const f = t?.fx || {};
+  return { bass: clamp(Number(f.bass) || 0, 0, 15), speed: Number(f.speed) ? clamp(Number(f.speed), 0.5, 1.5) : 0 };
+}
+let actx = null, bassNode, preGain;
+// Звуковая цепочка создаётся только когда впервые понадобился бас
+function bassGraph() {
+  if (actx) return true;
+  try {
+    const c = new (window.AudioContext || window.webkitAudioContext)();
+    bassNode = c.createBiquadFilter(); bassNode.type = 'lowshelf'; bassNode.frequency.value = 160;
+    preGain = c.createGain();
+    const limiter = c.createDynamicsCompressor();
+    limiter.threshold.value = -3; limiter.knee.value = 3; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.2;
+    bassNode.connect(preGain); preGain.connect(limiter); limiter.connect(c.destination);
+    c.createMediaElementSource(audio).connect(bassNode);
+    c.onstatechange = () => { if (c.state !== 'running' && !audio.paused) c.resume().catch(() => {}); };
+    actx = c; return true;
+  } catch { return false; }
+}
+function applyFx(t) {
+  const f = fxOf(t);
+  // Свой speed меняет и тон, как в sped up / slowed
+  audio.preservesPitch = !f.speed;
+  audio.defaultPlaybackRate = audio.playbackRate = f.speed || Number(prefs.speed) || 1;
+  if ((f.bass || actx) && bassGraph()) {
+    bassNode.gain.value = f.bass;
+    preGain.gain.value = Math.pow(10, -f.bass * 0.35 / 20);
+    actx.resume().catch(() => {});
+  }
+}
+function fxNote(t) {
+  const f = fxOf(t);
+  return [f.bass ? `Bass +${f.bass}` : '', f.speed && f.speed !== 1 ? `×${f.speed}` : ''].filter(Boolean).join(' ');
+}
+let fxTrack = null;
+function fxView() {
+  const f = fxOf(fxTrack), rate = f.speed || Number(prefs.speed) || 1;
+  $('fxBass').value = f.bass; $('fxSpeed').value = Math.round(rate * 100);
+  $('fxBassVal').textContent = '+' + f.bass + ' dB'; $('fxSpeedVal').textContent = '×' + rate.toFixed(2);
+  $('pBass').classList.toggle('active', f.bass >= 10);
+  $('pFast').classList.toggle('active', rate === 1.25);
+  $('pSlow').classList.toggle('active', rate === 0.8);
+}
+async function setFx(change, save = true) {
+  const t = fxTrack; if (!t) return;
+  t.fx = { ...fxOf(t), ...change };
+  if (!t.fx.bass && !t.fx.speed) delete t.fx;
+  if (queue[pos] === t.id) applyFx(t);
+  fxView();
+  if (save) { await saveTrack(t); render(); syncNative(); }
+}
+function openFx(t) {
+  if (!t) return;
+  if (!playable(t.id)) return alert(tr('Здесь нет треков с аудиофайлами.'));
+  if (queue[pos] !== t.id) playList(tracks.map(x => x.id), t.id);
+  fxTrack = t; $('fxTitle').textContent = t.title; fxView(); $('fx').showModal();
+}
+// Бас и скорость можно сочетать, например Bass boosted + Speed up
+$('pBass').onclick = () => setFx({ bass: fxOf(fxTrack).bass >= 10 ? 0 : 10 });
+$('pFast').onclick = () => setFx({ speed: fxOf(fxTrack).speed === 1.25 ? 0 : 1.25 });
+$('pSlow').onclick = () => setFx({ speed: fxOf(fxTrack).speed === 0.8 ? 0 : 0.8 });
+$('pNone').onclick = () => setFx({ bass: 0, speed: 0 });
+$('fxBass').oninput = e => setFx({ bass: Number(e.target.value) }, false);
+$('fxSpeed').oninput = e => setFx({ speed: e.target.value / 100 }, false);
+$('fxBass').onchange = e => setFx({ bass: Number(e.target.value) });
+$('fxSpeed').onchange = e => setFx({ speed: e.target.value / 100 });
+$('fxNow').onclick = () => openFx(byId(queue[pos]));
+
 function playAt(i) {
   if (i < 0 || !queue[i]) return;
   pos = i;
@@ -377,10 +555,10 @@ function playAt(i) {
   const start = url => {
     if (queue[pos] !== id || !url) return;
     audio.src = url; burstWanted = true;
-    audio.playbackRate = Number(prefs.speed) || 1;
+    applyFx(byId(id));
     audio.play().catch(() => {});
     listened = 0; counted = false; lastTime = 0;
-    showIsland(byId(id));
+    showIsland(byId(id)); showCover(byId(id));
     preload(); render(); syncNative();
   };
   urls.has(id) ? start(urls.get(id)) : loadUrl(id).then(start);
@@ -407,7 +585,7 @@ audio.onended = () => {
   if (sleepAtEnd) { stopSleep(); return toast(tr('Таймер выключил музыку')); }
   playAt(step(1));
 };
-audio.onplay = () => { setPlayIcon(); syncNative(); };
+audio.onplay = () => { actx?.resume().catch(() => {}); setPlayIcon(); syncNative(); };
 audio.onpause = () => { setPlayIcon(); syncNative(); };
 audio.onseeked = () => { lastTime = audio.currentTime; syncNative(); };
 audio.ondurationchange = () => syncNative();
@@ -442,9 +620,11 @@ function hideIsland() {
   window.Android?.stop();
 }
 // Передаём состояние системному плееру Android (шторка и экран блокировки)
+let sentCover = '';
 function syncNative() {
   const t = byId(queue[pos]);
   window.Android?.setSpeed?.(audio.playbackRate);
+  if (t && window.Android?.setCover && sentCover !== (t.cover || '')) { sentCover = t.cover || ''; window.Android.setCover(sentCover); }
   if (t && audio.src) window.Android?.update(t.title, subtitle(t), !audio.paused,
     audio.currentTime || 0, isFinite(audio.duration) ? audio.duration : 0);
 }
@@ -496,6 +676,7 @@ function row(t, listIds, extra = [], note, i = 0) {
   if (queue[pos] === t.id) li.className = 'playing';
   const art = el('div', t.link ? '↗' : t.missing ? '!' : '♪', 'art');
   art.style.background = `linear-gradient(135deg,hsl(${hue(t.title)} 65% 52%),hsl(${(hue(t.title) + 60) % 360} 65% 34%))`;
+  if (t.cover) { art.textContent = ''; art.style.background = `url(${t.cover}) center/cover`; art.classList.add('pic'); }
   const main = el('button', '', 'main', () => {
     if (t.link) openExternal(t.link);
     else if (t.missing && t.url && window.Android?.download) { if (confirm(tr('Этой песни пока нет на телефоне. Скачать снова?'))) downloadMissing([t]); }
@@ -503,11 +684,12 @@ function row(t, listIds, extra = [], note, i = 0) {
     else playList(listIds, t.id);
   });
   const from = t.link ? tr('из {0}', serviceName(t.link)) : sourceText(t.source);
-  const info = [from, tr(t.genre || 'Без жанра'), t.missing ? tr('нет файла') : '', note].filter(Boolean).join(' • ');
+  const info = [from, tr(t.genre || 'Без жанра'), t.missing ? tr('нет файла') : '', fxNote(t), note].filter(Boolean).join(' • ');
   main.append(el('span', t.title), el('small', info));
   li.append(art, main,
     el('button', t.liked ? '♥' : '♡', 'heart' + (t.liked ? ' liked' : ''), () => toggleLike(t)),
     el('button', '⋯', '', () => showMenu(t.title, [
+      ...(t.link || t.missing ? [] : [['Настроить звук', () => openFx(t)], ['Отправить файл песни', () => shareSongs([t])]]),
       ['Играть следующим', () => playNext(t)], ['Выбрать жанр', () => pickGenre(t)], ['Переименовать', () => rename(t)],
       ['Добавить в плейлист', () => addToPlaylist(t)], ...extra, ['Удалить из библиотеки', () => removeTrack(t)]].map(([label, fn]) => [tr(label), fn]))));
   return li;
@@ -593,7 +775,7 @@ function searchService(base) {
 // Ссылка на вашу страницу приёма донатов (https://…)
 const DONATE_URL = 'https://pay.cloudtips.ru/p/3979c751';
 $('donate').onclick = () => DONATE_URL ? openExternal(DONATE_URL) : toast(tr('Ссылка для поддержки скоро появится.'));
-$('channel').onclick = () => openExternal('https://t.me/soundcloud_youtube_music_bot');
+$('channel').onclick = () => openExternal('https://soundcloud_youtube_music_bot');
 $('goSpotify').onclick = () => searchService(q => 'https://open.spotify.com/search/' + q);
 $('goSc').onclick = () => searchService(q => 'https://soundcloud.com/search?q=' + q);
 $('goYt').onclick = () => searchService(q => 'https://music.youtube.com/search?q=' + q);
@@ -628,7 +810,7 @@ function showSheet(t) {
 /* ---------- Анимации ---------- */
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 // Шторки закрываются плавно, а не исчезают сразу
-for (const d of [$('sheet'), $('menu')]) {
+for (const d of [$('sheet'), $('menu'), $('fx')]) {
   const close = d.close.bind(d), show = d.showModal.bind(d);
   let timer = 0;
   const finish = () => { clearTimeout(timer); timer = 0; d.classList.remove('closing'); d.style.translate = ''; close(); };
@@ -826,7 +1008,7 @@ $('delPl').onclick = async () => {
 };
 $('sharePl').onclick = async () => {
   const p = playlists.find(x => x.id === openPl);
-  const data = { name: p.name, tracks: p.ids.map(byId).filter(Boolean).map(t => ({ title: t.title, link: t.link, genre: t.genre })) };
+  const data = { name: p.name, tracks: p.ids.map(byId).filter(Boolean).map(t => ({ title: t.title, file: t.file, link: t.link, genre: t.genre })) };
   const file = new File([JSON.stringify(data, null, 2)], 'playlist.txt', { type: 'text/plain' });
   if (window.Android) return Android.savePlaylist(await file.text());
   if (navigator.canShare?.({ files: [file] })) {
@@ -844,9 +1026,10 @@ $('importPl').onchange = async e => {
     for (const x of data.tracks) {
       if (typeof x?.title !== 'string') continue;
       const link = typeof x.link === 'string' ? checkLink(x.link) : null;
-      let t = tracks.find(y => link ? y.link === link : !y.link && norm(y.title) === norm(x.title));
+      const fileName = typeof x.file === 'string' ? x.file.slice(0, 300) : '';
+      let t = tracks.find(y => link ? y.link === link : !y.link && (sameSong(y, x.title) || (fileName && sameSong(y, fileName))));
       if (!t) {
-        t = { id: uid(), title: x.title, added: Date.now(), genre: GENRES.includes(x.genre) ? x.genre : '', ...(link ? { link } : { missing: true }) };
+        t = { id: uid(), title: x.title, added: Date.now(), genre: GENRES.includes(x.genre) ? x.genre : '', ...(link ? { link } : { missing: true, ...(fileName ? { file: fileName } : {}) }) };
         await req(store('tracks', 'readwrite').put(t)); tracks.push(t);
       }
       if (!ids.includes(t.id)) ids.push(t.id);
@@ -854,6 +1037,69 @@ $('importPl').onchange = async e => {
     await createPl(data.name, ids);
   } catch { alert(tr('Не получилось прочитать файл плейлиста.')); }
   e.target.value = '';
+};
+
+/* ---------- Отправка файлов песен ---------- */
+const safeName = s => Array.from(String(s).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().replace(/^\.+/, '')).slice(0, 60).join('') || 'song';
+async function extensionOf(blob) {
+  const h = await bytesOf(blob, 0, 12);
+  if (ascii(h, 0, 3) === 'ID3') return 'mp3';
+  if (ascii(h, 0, 4) === 'fLaC') return 'flac';
+  if (ascii(h, 0, 4) === 'OggS') return 'ogg';
+  if (ascii(h, 0, 4) === 'RIFF') return 'wav';
+  if (ascii(h, 4, 4) === 'ftyp') return 'm4a';
+  if (h[0] === 0x1A && h[1] === 0x45) return 'webm';
+  if (h[0] === 0xFF && (h[1] & 0xF6) === 0xF0) return 'aac';
+  return 'mp3';
+}
+const base64Of = blob => new Promise((ok, no) => {
+  const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(r.error); r.readAsDataURL(blob);
+});
+let sharing = false;
+async function shareSongs(list, playlistName) {
+  if (sharing) return;
+  const ready = list.filter(t => playable(t.id));
+  if (!ready.length) return alert(tr('Здесь нет песен с файлами для отправки.'));
+  if (playlistName && ready.length < list.length && !confirm(tr('Песен без файла не будет в отправке: {0}. Продолжить?', list.length - ready.length))) return;
+  sharing = true;
+  try {
+    const files = [], entries = new Map(), used = new Set();
+    let total = 0;
+    for (const t of ready) {
+      const blob = await req(store('audio').get(t.id)); if (!blob) continue;
+      total += blob.size;
+      if (files.length >= 50 || total > 200 * 1024 * 1024) return alert(tr('Слишком много за один раз: не больше 50 песен и 200 МБ.'));
+      const wanted = safeName(t.title); let base = wanted;
+      for (let n = 2; used.has(base.toLowerCase()); n++) base = `${wanted} (${n})`;
+      used.add(base.toLowerCase()); entries.set(t.id, base);
+      files.push({ name: `${base}.${await extensionOf(blob)}`, blob });
+    }
+    if (playlistName) {
+      const data = { name: playlistName, tracks: list.map(t => ({ title: t.title, file: entries.get(t.id) || t.file, link: t.link, genre: t.genre })) };
+      files.push({ name: 'playlist.txt', blob: new Blob([JSON.stringify(data, null, 2)], { type: 'text/plain' }) });
+    }
+    if (window.Android?.shareBegin) {
+      toast(tr('Готовлю файлы…'));
+      const step = 384 * 1024;
+      for (let i = 0; i < files.length; i++) {
+        let ok = window.Android.shareBegin(files[i].name, i === 0);
+        for (let at = 0; ok && at < files[i].blob.size; at += step) {
+          ok = window.Android.shareChunk(await base64Of(files[i].blob.slice(at, at + step)));
+          await new Promise(r => setTimeout(r));
+        }
+        if (!ok || !window.Android.shareEnd()) return alert(tr('Не удалось подготовить файлы. Проверьте свободное место.'));
+      }
+      window.Android.shareSend();
+      return;
+    }
+    const out = files.map(f => new File([f.blob], f.name, { type: f.blob.type }));
+    if (navigator.canShare?.({ files: out })) await navigator.share({ files: out }).catch(() => {});
+    else alert(tr('Отправка файлов здесь не поддерживается.'));
+  } finally { sharing = false; }
+}
+$('sendPl').onclick = () => {
+  const p = playlists.find(x => x.id === openPl);
+  shareSongs(p.ids.map(byId).filter(Boolean), p.name);
 };
 
 /* ---------- Новые функции ---------- */
@@ -892,11 +1138,34 @@ $('sort').onchange = e => { prefs.sort = e.target.value; savePrefs(); render(); 
 $('speed').value = prefs.speed || '1';
 $('speed').onchange = e => {
   prefs.speed = e.target.value; savePrefs();
-  audio.defaultPlaybackRate = audio.playbackRate = Number(prefs.speed); syncNative();
+  applyFx(byId(queue[pos])); syncNative();
 };
 
 /* ---------- Тема, язык, профиль ---------- */
-const ACCENTS = [['#8b5cf6', '#ec4899'], ['#2563eb', '#06b6d4'], ['#059669', '#65a30d'], ['#ea580c', '#e11d48']];
+const ACCENTS = [['#8b5cf6', '#ec4899'], ['#2563eb', '#06b6d4'], ['#059669', '#65a30d'], ['#ea580c', '#e11d48'], ['#e11d48', '#f59e0b'], ['#475569', '#818cf8']];
+let wallpaper = '';
+try { wallpaper = localStorage.getItem('wwerox-bg') || ''; } catch {}
+function applyWallpaper() {
+  const dim = Number(prefs.dim) || 55;
+  document.documentElement.classList.toggle('custom-bg', !!wallpaper);
+  $('wall').style.backgroundImage = wallpaper ? `url(${wallpaper})` : '';
+  document.documentElement.style.setProperty('--dim', dim / 100);
+  $('bgDim').value = dim; $('bgDimRow').hidden = $('bgRemove').hidden = !wallpaper;
+}
+$('bgFile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  try {
+    const img = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * k); canvas.height = Math.round(img.height * k);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL('image/jpeg', 0.78);
+    try { localStorage.setItem('wwerox-bg', data); } catch { return alert(tr('Не удалось сохранить фон.')); }
+    wallpaper = data; applyWallpaper();
+  } catch { alert(tr('Не удалось открыть фото.')); }
+};
+$('bgRemove').onclick = () => { wallpaper = ''; try { localStorage.removeItem('wwerox-bg'); } catch {} applyWallpaper(); };
+$('bgDim').oninput = e => { prefs.dim = Number(e.target.value); savePrefs(); applyWallpaper(); };
 function applyTheme() {
   document.documentElement.dataset.theme = prefs.light ? 'light' : 'dark';
   const [a, b] = ACCENTS[prefs.accent] || ACCENTS[0];
@@ -952,7 +1221,7 @@ $('lang').onchange = e => {
 
 /* ---------- Резервная копия ---------- */
 function backupText(space) {
-  const brief = t => ({ title: t.title, file: t.file, url: t.url, source: t.source, link: t.link, genre: t.genre, liked: !!t.liked, plays: t.plays || 0 });
+  const brief = t => ({ title: t.title, file: t.file, url: t.url, source: t.source, link: t.link, genre: t.genre, liked: !!t.liked, plays: t.plays || 0, fx: t.fx });
   return JSON.stringify({ app: 'W-Werox', profile: { nick: prefs.nick || '', avatar: prefs.avatar || '' }, tracks: tracks.map(brief),
     playlists: playlists.map(p => ({ name: p.name, tracks: p.ids.map(byId).filter(Boolean).map(brief) })) }, null, space);
 }
@@ -996,6 +1265,7 @@ async function restoreData(data) {
     t.liked = t.liked || x.liked === true;
     t.plays = Math.max(t.plays || 0, Number(x.plays) || 0);
     if (!t.genre && GENRES.includes(x.genre)) t.genre = x.genre;
+    if (!t.fx && x.fx) { const f = fxOf(x); if (f.bass || f.speed) t.fx = f; }
     await saveTrack(t); count++;
   }
   for (const item of data.playlists) {
@@ -1328,13 +1598,13 @@ $('refreshFriends').onclick = guard(loadFriends);
 $('lang').addEventListener('change', () => { accountView(); peopleView(); findMode(false); });
 accountView(); peopleView(); socialReady = true;
 
-applyTheme(); applyLanguage(); showProfile();
+applyTheme(); applyLanguage(); showProfile(); applyWallpaper();
 
 (async () => {
   db = await openDb();
   tracks = (await req(store('tracks').getAll())).sort((a, b) => a.added - b.added);
   playlists = await req(store('playlists').getAll());
-  render(); animate($('lib'));
+  render(); animate($('lib')); ensureCovers();
   navigator.storage?.persist?.();
   window.Android?.ready();
 })().catch(() => alert(tr('Не удалось открыть хранилище. Откройте приложение не в режиме инкогнито.')));
