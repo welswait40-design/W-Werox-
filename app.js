@@ -247,6 +247,15 @@ Object.assign(EN, {
   'Плейлисты из аккаунта лежат в папке «Музыка» на вкладке «Плейлисты».': 'Your account playlists are in the “Music” folder on the Playlists tab.',
 });
 Object.assign(EN, { '🎚 Настроить звук этой песни': '🎚 Sound settings for this song' });
+Object.assign(EN, {
+  '🎧 8D звук': '🎧 8D audio', '💎 Чистый звук': '💎 Clear sound', '✨ Авто-настройка': '✨ Auto setup',
+  'Слушайте 8D в наушниках: звук плавно ходит из уха в ухо.': 'Use headphones for 8D: the sound moves smoothly from ear to ear.',
+  'Анализирую песню…': 'Analysing the song…', 'Не получилось проанализировать этот файл.': 'Could not analyse this file.',
+  'Баса в песне много': 'This song has a lot of bass', 'Баса в песне в меру': 'This song has a moderate amount of bass', 'Баса в песне мало': 'This song has little bass',
+  '{0}. Поставил: бас +{1} дБ, громкость {2}%, чистый звук.': '{0}. Set: bass +{1} dB, volume {2}%, clear sound.',
+  'Где в песне бас: чем выше полоска, тем он сильнее. Нажмите, чтобы перемотать.': 'Where the bass is: the taller the bar, the stronger it is. Tap to seek.',
+  'Бас, скорость, 8D и чистый звук сохраняются только для этой песни. Сам файл не меняется.': 'Bass, speed, 8D and clear sound are saved for this song only. The file itself is not changed.',
+});
 const tr = (key, ...v) => ((lang === 'en' && EN[key]) || key).replace(/\{(\d)\}/g, (m, i) => v[i]);
 // Источник хранится по-русски, а показывается на выбранном языке
 let sourceText = s => !s ? '' : s.startsWith('Скачано с ') ? tr('Скачано с {0}', s.slice(10)) : tr(s);
@@ -526,35 +535,76 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 function fxOf(t) {
   const f = t?.fx || {};
   return { bass: clamp(Number(f.bass) || 0, 0, 12), speed: Number(f.speed) ? clamp(Number(f.speed), 0.5, 1.5) : 0,
-    volume: Number(f.volume) ? clamp(Number(f.volume), 1, 5) : 0 };
+    volume: Number(f.volume) ? clamp(Number(f.volume), 1, 5) : 0, d8: f.d8 ? 1 : 0, clear: f.clear ? 1 : 0 };
 }
+const hasFx = f => !!(f.bass || f.speed || f.volume || f.d8 || f.clear);
 const globalVolume = () => clamp(Number(prefs.volume) || 1, 1, 5);
 const volumeOf = t => fxOf(t).volume || globalVolume();
-// Мягкий потолок в конце: ниже 0.8 сигнал не меняется, выше плавно прижимается и не доходит до 1
-// Цепочка: бас (только низ) + немного верха для ясности → громкость → ограничитель
+// Кривая для WaveShaper. Вход уменьшается в range раз, потому что узел принимает только -1..1
+function curveOf(range, shape) {
+  const c = new Float32Array(4097);
+  for (let i = 0; i < c.length; i++) c[i] = shape((i / 2048 - 1) * range);
+  return c;
+}
+// Ниже knee сигнал не меняется, выше плавно прижимается и не превышает knee + room
+const soft = (knee, room) => x => { const a = Math.abs(x); return Math.sign(x) * (a <= knee ? a : knee + room * Math.tanh((a - knee) / room)); };
+/* Цепочка. Низ отделяется от остальной музыки и усиливается сам по себе:
+   у него свой потолок, поэтому голос и мелодию не приходится делать тише. */
 function buildChain(c) {
-  const low = c.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 100;
-  const high = c.createBiquadFilter(); high.type = 'highshelf'; high.frequency.value = 3500;
-  const gain = c.createGain();
-  const limiter = c.createDynamicsCompressor();
-  limiter.threshold.value = -4; limiter.knee.value = 4; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.12;
-  // WaveShaper принимает только -1..1, поэтому перед ним сигнал уменьшается, а кривая это учитывает
-  const trim = c.createGain(); trim.gain.value = 0.5;
-  const shaper = c.createWaveShaper(); shaper.oversample = '4x';
-  const curve = new Float32Array(4097);
-  for (let i = 0; i < curve.length; i++) {
-    const x = (i / 2048 - 1) * 2, a = Math.abs(x);
-    curve[i] = Math.sign(x) * (a <= 0.8 ? a : 0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18));
+  const node = (kind, props = {}) => {
+    const n = c['create' + kind]();
+    for (const [key, value] of Object.entries(props)) n[key] instanceof AudioParam ? n[key].value = value : n[key] = value;
+    return n;
+  };
+  const join = (...list) => list.reduce((a, b) => (a.connect(b), b));
+  const gain = value => node('Gain', { gain: value });
+  const shaper = (range, shape, oversample = 'none') => node('WaveShaper', { curve: curveOf(range, shape), oversample });
+  // Разделение по 150 Гц (Linkwitz-Riley): в сумме частоты остаются ровными. Q здесь задаётся в дБ
+  const split = type => [node('BiquadFilter', { type, frequency: 150, Q: -3.01 }), node('BiquadFilter', { type, frequency: 150, Q: -3.01 })];
+  const input = gain(1), mix = gain(1);
+
+  const rest = split('highpass');
+  const mud = node('BiquadFilter', { type: 'peaking', frequency: 320, Q: 0.9 });
+  const presence = node('BiquadFilter', { type: 'peaking', frequency: 3000, Q: 0.8 });
+  const air = node('BiquadFilter', { type: 'highshelf', frequency: 7500 });
+  join(input, ...rest, mud, presence, air, mix);
+
+  const low = split('lowpass'), boost = gain(1), RANGE = 6;
+  const down = gain(1 / RANGE), ceiling = shaper(RANGE, soft(0.42, 0.26));
+  join(input, ...low, boost, down, ceiling, mix);
+  // Гармоники баса: маленький динамик телефона не играет самый низ, но эти призвуки слышно
+  const harmonics = gain(0);
+  join(ceiling, shaper(1, x => Math.abs(Math.tanh(2.5 * x))), node('BiquadFilter', { type: 'highpass', frequency: 110 }),
+    node('BiquadFilter', { type: 'lowpass', frequency: 420 }), harmonics, mix);
+
+  // 8D: звук плавно ходит между ушами, лёгкое эхо добавляет объём
+  const flat = gain(1), around = gain(0), wet = gain(0), out = gain(1);
+  const panner = node('StereoPanner'), turn = node('Oscillator', { frequency: 0.11 }), depth = gain(0.92);
+  join(mix, flat, out);
+  join(mix, panner, around, out);
+  join(turn, depth); depth.connect(panner.pan); turn.start();
+  const room = node('Convolver'), length = Math.floor(c.sampleRate * 1.1), tail = c.createBuffer(2, length, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = tail.getChannelData(ch); let seed = 7 + ch * 31;
+    for (let i = 0; i < length; i++) { seed = (seed * 16807) % 2147483647; data[i] = (seed / 1073741823.5 - 1) * Math.pow(1 - i / length, 3); }
   }
-  shaper.curve = curve;
-  low.connect(high); high.connect(gain); gain.connect(limiter); limiter.connect(trim); trim.connect(shaper); shaper.connect(c.destination);
-  return { input: low, low, gain, set(bass, volume) {
-    low.gain.value = bass; high.gain.value = bass * 0.25;
-    gain.gain.value = volume * Math.pow(10, -bass * 0.25 / 20);
+  room.buffer = tail;
+  join(panner, room, wet, out);
+
+  const volumeGain = gain(1);
+  const limiter = node('DynamicsCompressor', { threshold: -3, knee: 3, ratio: 20, attack: 0.003, release: 0.1 });
+  join(out, volumeGain, limiter, gain(0.5), shaper(2, soft(0.8, 0.18), '4x'), c.destination);
+
+  return { input, volume: volumeGain, boost, around, set({ bass, volume, d8, clear }) {
+    boost.gain.value = Math.pow(10, bass / 20);
+    harmonics.gain.value = bass / 12 * 0.5;
+    mud.gain.value = clear ? -2 : 0; presence.gain.value = clear ? 2 : 0; air.gain.value = clear ? 3 : 0;
+    flat.gain.value = d8 ? 0 : 1; around.gain.value = d8 ? 1.25 : 0; wet.gain.value = d8 ? 0.16 : 0;
+    volumeGain.gain.value = volume;
   } };
 }
 let actx = null, chain = null, sourceNode = null, processed = null;
-// Звуковая цепочка создаётся только когда впервые понадобился бас или громкость выше 100%
+// Звуковая цепочка создаётся только когда впервые понадобилась обработка
 function soundGraph() {
   if (actx) return true;
   try {
@@ -570,9 +620,9 @@ function applyFx(t) {
   // Свой speed меняет и тон, как в sped up / slowed
   audio.preservesPitch = !f.speed;
   audio.defaultPlaybackRate = audio.playbackRate = f.speed || Number(prefs.speed) || 1;
-  const needed = f.bass > 0 || volume > 1;
+  const needed = !!(f.bass || f.d8 || f.clear || volume > 1);
   if ((needed || actx) && soundGraph()) {
-    chain.set(f.bass, volume);
+    chain.set({ ...f, volume });
     // Без эффектов звук идёт напрямую, без фильтров и ограничителя
     if (processed !== needed) {
       sourceNode.disconnect(); sourceNode.connect(needed ? chain.input : actx.destination); processed = needed;
@@ -582,7 +632,7 @@ function applyFx(t) {
 }
 function fxNote(t) {
   const f = fxOf(t);
-  return [f.bass ? `Bass +${f.bass}` : '', f.speed && f.speed !== 1 ? `×${f.speed}` : '', f.volume ? `🔊 ${Math.round(f.volume * 100)}%` : ''].filter(Boolean).join(' ');
+  return [f.bass ? `Bass +${f.bass}` : '', f.d8 ? '8D' : '', f.clear ? '💎' : '', f.speed && f.speed !== 1 ? `×${f.speed}` : '', f.volume ? `🔊 ${Math.round(f.volume * 100)}%` : ''].filter(Boolean).join(' ');
 }
 let fxTrack = null;
 function fxView() {
@@ -594,6 +644,8 @@ function fxView() {
   $('fxOnly').checked = !!f.volume;
   $('fxScope').textContent = tr(f.volume ? 'Эта громкость действует только для этой песни.' : 'Сейчас меняется громкость всех песен без своей настройки.');
   $('loudWarn').hidden = volume <= 2;
+  $('p8d').classList.toggle('active', !!f.d8); $('pClear').classList.toggle('active', !!f.clear);
+  $('hint8d').hidden = !f.d8;
   $('pBass').classList.toggle('active', f.bass >= 8);
   $('pFast').classList.toggle('active', rate === 1.25);
   $('pSlow').classList.toggle('active', rate === 0.8);
@@ -601,7 +653,7 @@ function fxView() {
 async function setFx(change, save = true) {
   const t = fxTrack; if (!t) return;
   t.fx = { ...fxOf(t), ...change };
-  if (!t.fx.bass && !t.fx.speed && !t.fx.volume) delete t.fx;
+  if (!hasFx(t.fx)) delete t.fx;
   if (queue[pos] === t.id) applyFx(t);
   fxView();
   if (save) { await saveTrack(t); render(); syncNative(); }
@@ -610,13 +662,78 @@ function openFx(t) {
   if (!t) return;
   if (!playable(t.id)) return alert(tr('Здесь нет треков с аудиофайлами.'));
   if (queue[pos] !== t.id) playList(tracks.map(x => x.id), t.id);
+  if (fxTrack !== t) { showBassMap([]); $('autoText').textContent = ''; }
   fxTrack = t; $('fxTitle').textContent = t.title; fxView(); $('fx').showModal();
 }
 // Бас и скорость можно сочетать, например Bass boosted + Speed up
 $('pBass').onclick = () => setFx({ bass: fxOf(fxTrack).bass >= 8 ? 0 : 8 });
 $('pFast').onclick = () => setFx({ speed: fxOf(fxTrack).speed === 1.25 ? 0 : 1.25 });
 $('pSlow').onclick = () => setFx({ speed: fxOf(fxTrack).speed === 0.8 ? 0 : 0.8 });
-$('pNone').onclick = () => setFx({ bass: 0, speed: 0, volume: 0 });
+$('pNone').onclick = () => { $('autoText').textContent = ''; setFx({ bass: 0, speed: 0, volume: 0, d8: 0, clear: 0 }); };
+$('p8d').onclick = () => setFx({ d8: fxOf(fxTrack).d8 ? 0 : 1 });
+$('pClear').onclick = () => setFx({ clear: fxOf(fxTrack).clear ? 0 : 1 });
+$('pAuto').onclick = () => autoSetup(fxTrack);
+
+/* --- Авто-настройка: разбор самой песни на телефоне, без интернета --- */
+const MAP_BARS = 56;
+function analyseSong(samples, rate) {
+  // Два одинаковых простых фильтра оставляют в основном частоты ниже 150 Гц
+  const k = 1 - Math.exp(-2 * Math.PI * 150 / rate), size = Math.floor(rate * 0.4), blocks = [];
+  let a = 0, b = 0;
+  for (let start = 0; start + size <= samples.length; start += size) {
+    let all = 0, low = 0;
+    for (let i = start; i < start + size; i++) {
+      const x = samples[i]; a += k * (x - a); b += k * (a - b);
+      all += x * x; low += b * b;
+    }
+    blocks.push({ all: all / size, low: low / size });
+  }
+  if (!blocks.length) return null;
+  // Тишина и тихие вступления не должны влиять на выбор: берётся громкая половина песни
+  const loud = [...blocks].sort((x, y) => y.all - x.all).slice(0, Math.ceil(blocks.length / 2));
+  const all = loud.reduce((n, x) => n + x.all, 0) / loud.length, low = loud.reduce((n, x) => n + x.low, 0) / loud.length;
+  if (all < 1e-7) return null;
+  const share = low / all, level = 10 * Math.log10(all);
+  const bass = share > 0.5 ? 4 : share > 0.25 ? 6 : 9;
+  const volume = Math.round(clamp(Math.pow(10, (-11 - level) / 20), 1, 2) * 10) / 10;
+  const map = Array.from({ length: Math.min(MAP_BARS, blocks.length) }, (_, i, list) => {
+    const n = Math.min(MAP_BARS, blocks.length), part = blocks.slice(Math.floor(i * blocks.length / n), Math.floor((i + 1) * blocks.length / n));
+    return Math.sqrt(Math.max(...part.map(x => x.low)));
+  });
+  const top = Math.max(...map) || 1;
+  return { share, level, bass, volume, map: map.map(x => x / top), kind: share > 0.5 ? 'Баса в песне много' : share > 0.25 ? 'Баса в песне в меру' : 'Баса в песне мало' };
+}
+function showBassMap(map) {
+  $('bassMap').replaceChildren(...map.map((v, i) => {
+    const bar = el('i', '', v > 0.65 ? 'hit' : '');
+    bar.style.height = 8 + v * 92 + '%'; bar.style.animationDelay = i * 8 + 'ms'; return bar;
+  }));
+  $('mapBox').hidden = !map.length;
+}
+$('bassMap').onclick = e => {
+  if (queue[pos] !== fxTrack?.id || !audio.duration) return;
+  const box = $('bassMap').getBoundingClientRect();
+  audio.currentTime = clamp((e.clientX - box.left) / box.width, 0, 0.999) * audio.duration;
+};
+let analysing = false;
+async function autoSetup(t) {
+  if (!t || analysing) return;
+  analysing = true; $('pAuto').disabled = true; $('autoText').textContent = tr('Анализирую песню…');
+  try {
+    const blob = await req(store('audio').get(t.id));
+    if (!blob || blob.size > 60 * 1024 * 1024) throw new Error('file');
+    const result = analyseSong(await decodeSamples(blob), SAMPLE_RATE);
+    if (!result) throw new Error('silent');
+    // Пока шёл разбор, могли открыть настройки другой песни
+    if (fxTrack !== t) return;
+    // Если общая громкость уже выше нужной, она не понижается
+    const volume = Math.max(result.volume, globalVolume());
+    await setFx({ bass: result.bass, clear: 1, volume: volume > globalVolume() ? volume : 0 });
+    showBassMap(result.map);
+    $('autoText').textContent = tr('{0}. Поставил: бас +{1} дБ, громкость {2}%, чистый звук.', tr(result.kind), result.bass, Math.round(volume * 100));
+  } catch { if (fxTrack === t) $('autoText').textContent = tr('Не получилось проанализировать этот файл.'); }
+  finally { analysing = false; $('pAuto').disabled = false; }
+}
 // Общая громкость действует на все песни, у которых нет своей
 function setGlobalVolume(v) {
   prefs.volume = clamp(v, 1, 5); savePrefs();
@@ -1733,7 +1850,7 @@ async function restoreData(data) {
     t.liked = t.liked || x.liked === true;
     t.plays = Math.max(t.plays || 0, Number(x.plays) || 0);
     if (!t.genre && GENRES.includes(x.genre)) t.genre = x.genre;
-    if (!t.fx && x.fx) { const f = fxOf(x); if (f.bass || f.speed || f.volume) t.fx = f; }
+    if (!t.fx && x.fx) { const f = fxOf(x); if (hasFx(f)) t.fx = f; }
     await saveTrack(t); count++;
   }
   for (const item of data.playlists) {

@@ -163,7 +163,7 @@
       <div class="bar"><button class="btn accent" id="backup">Сохранить копию</button><label class="btn">Восстановить<input id="restore" type="file" accept=".txt,.json" hidden></label></div>
       <small>В копии: плейлисты, лайки, жанры, прослушивания, ссылки, ник и аватар. Аудиофайлы не входят.</small>
     </div>
-    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 7.3</p><b>by wels wait</b></div>
+    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 7.4</p><b>by wels wait</b></div>
   </section>
 </main>
 <nav>
@@ -195,14 +195,18 @@
 </dialog>
 <audio id="audio" preload="auto"></audio>
 <dialog id="fx"><div class="grip"></div><small>Настроить звук</small><h3 id="fxTitle"></h3>
-  <div class="presets"><button id="pBass">🔊 Bass boosted</button><button id="pFast">⚡ Speed up</button><button id="pSlow">🌙 Slowed</button><button id="pNone">Обычный</button></div>
+  <button id="pAuto" class="wide">✨ Авто-настройка</button>
+  <p id="autoText" role="status"></p>
+  <div id="mapBox" hidden><div id="bassMap"></div><small>Где в песне бас: чем выше полоска, тем он сильнее. Нажмите, чтобы перемотать.</small></div>
+  <div class="presets"><button id="pBass">🔊 Bass boosted</button><button id="pFast">⚡ Speed up</button><button id="pSlow">🌙 Slowed</button><button id="p8d">🎧 8D звук</button><button id="pClear">💎 Чистый звук</button><button id="pNone">Обычный</button></div>
+  <small id="hint8d" hidden>Слушайте 8D в наушниках: звук плавно ходит из уха в ухо.</small>
   <label class="slider"><span><span>Бас</span><b id="fxBassVal"></b></span><input id="fxBass" type="range" min="0" max="12" step="1"></label>
   <label class="slider"><span><span>Скорость и тон</span><b id="fxSpeedVal"></b></span><input id="fxSpeed" type="range" min="50" max="150" step="5"></label>
   <label class="slider"><span><span>Громкость</span><b id="fxVolumeVal"></b></span><input id="fxVolume" type="range" min="100" max="500" step="10"></label>
   <label class="opt"><span>Только для этой песни</span><input type="checkbox" id="fxOnly" class="switch"></label>
   <small id="fxScope"></small>
   <p id="loudWarn" class="warn" hidden>Выше 200% звук может искажаться. Громкий звук вредит слуху, особенно в наушниках, и может повредить динамик.</p>
-  <small>Бас и скорость сохраняются только для этой песни. Сам файл не меняется.</small>
+  <small>Бас, скорость, 8D и чистый звук сохраняются только для этой песни. Сам файл не меняется.</small>
   <form method="dialog"><button class="btn wide">Готово</button></form></dialog>
 <dialog id="menu"><h3 id="menuTitle"></h3><div id="menuItems"></div><form method="dialog"><button class="btn wide">Закрыть</button></form></dialog>
 <script src="app.js"></script>
