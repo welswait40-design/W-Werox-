@@ -209,6 +209,10 @@ Object.assign(EN, {
   'Эта громкость действует только для этой песни.': 'This volume applies to this song only.',
   'Выше 200% звук может искажаться. Громкий звук вредит слуху, особенно в наушниках, и может повредить динамик.': 'Above 200% the sound may distort. Loud sound can damage your hearing, especially with headphones, and may damage the speaker.',
 });
+Object.assign(EN, {
+  'Канал W-NEXUS': 'W-NEXUS channel', 'Открыть в приложении Telegram': 'Open in the Telegram app', 'Открыть в браузере': 'Open in browser',
+  'Скопировать ссылку': 'Copy link', 'Ссылка скопирована': 'Link copied',
+});
 const tr = (key, ...v) => ((lang === 'en' && EN[key]) || key).replace(/\{(\d)\}/g, (m, i) => v[i]);
 // Источник хранится по-русски, а показывается на выбранном языке
 let sourceText = s => !s ? '' : s.startsWith('Скачано с ') ? tr('Скачано с {0}', s.slice(10)) : tr(s);
@@ -832,7 +836,18 @@ function searchService(base) {
 // Ссылка на вашу страницу приёма донатов (https://…)
 const DONATE_URL = 'https://pay.cloudtips.ru/p/3979c751';
 $('donate').onclick = () => DONATE_URL ? openExternal(DONATE_URL) : toast(tr('Ссылка для поддержки скоро появится.'));
-$('channel').onclick = () => openExternal('https://soundcloud_youtube_music_bot');
+// Канал: сначала прямо в приложении Telegram (без сайта t.me), есть и запасные способы
+const CHANNEL_URL = 'https://t.me/W_W_NEXUS/125';
+const CHANNEL_APP = 'tg://resolve?domain=W_W_NEXUS&post=125';
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast(tr('Ссылка скопирована')); }
+  catch { alert(text); }
+}
+$('channel').onclick = () => showMenu(tr('Канал W-NEXUS'), [
+  [tr('Открыть в приложении Telegram'), () => { location.href = CHANNEL_APP; }],
+  [tr('Открыть в браузере'), () => openExternal(CHANNEL_URL)],
+  [tr('Скопировать ссылку'), () => copyText(CHANNEL_URL)],
+]);
 $('goSpotify').onclick = () => searchService(q => 'https://open.spotify.com/search/' + q);
 $('goSc').onclick = () => searchService(q => 'https://soundcloud.com/search?q=' + q);
 $('goYt').onclick = () => searchService(q => 'https://music.youtube.com/search?q=' + q);
