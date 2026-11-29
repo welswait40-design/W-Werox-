@@ -111,13 +111,37 @@ public class MainActivity extends Activity {
                 fileCallback = cb;
                 String accept = Arrays.toString(p.getAcceptTypes());
                 boolean audio = accept.contains("audio");
+                boolean video = accept.contains("video");
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType(audio ? "audio/*" : accept.contains("image") ? "image/*" : "*/*")
+                        .setType(video ? "*/*" : audio ? "audio/*" : accept.contains("image") ? "image/*" : "*/*")
                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, audio);
+                if (video) i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "audio/*"});
                 try { startActivityForResult(i, PICK); }
                 catch (Exception e) { fileCallback = null; return false; }
                 return true;
+            }
+
+            // Микрофон для распознавания: только для страниц самого приложения
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                runOnUiThread(() -> {
+                    if (!HOST.equals(request.getOrigin().getHost())
+                            || !Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                        request.deny();
+                    } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    } else {
+                        if (micRequest != null) micRequest.deny();
+                        micRequest = request;
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
+                    }
+                });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (micRequest == request) micRequest = null;
             }
         });
 
@@ -127,6 +151,52 @@ public class MainActivity extends Activity {
     }
 
     private static String tr(String en, String ru) { return PlayerService.english ? en : ru; }
+
+    private static final int MIC = 71;
+    private PermissionRequest micRequest;
+
+    // Запросы только к двум сервисам: распознавание AudD и поиск Jamendo
+    private String callService(String address, String fieldsJson, String fileBase64) throws Exception {
+        boolean upload = !fileBase64.isEmpty();
+        if (upload ? !address.equals("https://api.audd.io/") : !address.startsWith("https://api.jamendo.com/v3.0/tracks/?"))
+            throw new IOException("Address is not allowed");
+        HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        try {
+            if (upload) {
+                String edge = "wwerox" + System.nanoTime();
+                c.setDoOutput(true);
+                c.setRequestMethod("POST");
+                c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + edge);
+                JSONObject fields = new JSONObject(fieldsJson);
+                try (OutputStream out = c.getOutputStream()) {
+                    for (java.util.Iterator<String> it = fields.keys(); it.hasNext(); ) {
+                        String key = it.next();
+                        out.write(("--" + edge + "\r\nContent-Disposition: form-data; name=\"" + key + "\"\r\n\r\n"
+                                + fields.getString(key) + "\r\n").getBytes("UTF-8"));
+                    }
+                    out.write(("--" + edge + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.wav\"\r\n"
+                            + "Content-Type: audio/wav\r\n\r\n").getBytes("UTF-8"));
+                    out.write(Base64.decode(fileBase64, Base64.DEFAULT));
+                    out.write(("\r\n--" + edge + "--\r\n").getBytes("UTF-8"));
+                }
+            }
+            int code = c.getResponseCode();
+            InputStream stream = code < 400 ? c.getInputStream() : c.getErrorStream();
+            if (stream == null) throw new IOException("Empty answer");
+            try (InputStream in = stream) {
+                java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[16384];
+                for (int n; (n = in.read(buffer)) != -1; ) {
+                    if (body.size() + n > 2 * 1024 * 1024) throw new IOException("Answer is too large");
+                    body.write(buffer, 0, n);
+                }
+                return body.toString("UTF-8");
+            }
+        } finally { c.disconnect(); }
+    }
 
     private File downloadFile() { return new File(getCacheDir(), "download.tmp"); }
 
@@ -235,6 +305,14 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == MIC) {
+            if (micRequest == null) return;
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                micRequest.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else micRequest.deny();
+            micRequest = null;
+            return;
+        }
         if (request != AUDIO) return;
         if (canReadAudio()) listSongs();
         else songsFound(false, "[]");
@@ -361,6 +439,17 @@ public class MainActivity extends Activity {
                     boolean ours = e.getClass() == IOException.class && e.getMessage() != null;
                     downloadResult(false, ours ? e.getMessage() : tr("Download failed. Check the link and your connection.", "Не удалось скачать. Проверьте ссылку и интернет."));
                 }
+            }).start();
+        }
+        @JavascriptInterface
+        public void apiRequest(int id, String address, String fields, String file) {
+            new Thread(() -> {
+                String answer = "";
+                boolean ok = false;
+                try { answer = callService(address, fields, file); ok = true; }
+                catch (Exception ignored) { }
+                final String script = "window.apiDone(" + id + "," + ok + "," + JSONObject.quote(answer) + ")";
+                runOnUiThread(() -> web.evaluateJavascript(script, null));
             }).start();
         }
         @JavascriptInterface

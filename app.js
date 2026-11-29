@@ -213,6 +213,28 @@ Object.assign(EN, {
   'Канал W-NEXUS': 'W-NEXUS channel', 'Открыть в приложении Telegram': 'Open in the Telegram app', 'Открыть в браузере': 'Open in browser',
   'Скопировать ссылку': 'Copy link', 'Ссылка скопирована': 'Link copied',
 });
+Object.assign(EN, {
+  'Поиск музыки': 'Music finder', 'Слушать': 'Listen', 'Нажмите на круг, чтобы распознать песню вокруг': 'Tap the circle to identify the song around you',
+  '🎬 Найти по видео или аудио': '🎬 Find from video or audio', 'Отмена': 'Cancel',
+  'Распознавание может ошибаться или не найти песню: ремиксы, шум и изменённая скорость мешают. Нужен интернет. В сервис AudD отправляется только короткий звуковой фрагмент, видео целиком не отправляется.': 'Recognition can be wrong or find nothing: remixes, noise and changed speed make it harder. Internet is required. Only a short audio clip is sent to AudD, not the whole video.',
+  'Ключи сервисов': 'Service keys', 'Для распознавания нужен ваш токен AudD. Для скачивания нужен Client ID Jamendo. Они хранятся только на этом телефоне. Никому их не отправляйте.': 'Recognition needs your AudD token. Downloading needs a Jamendo Client ID. They are stored on this phone only. Do not send them to anyone.',
+  'Токен AudD': 'AudD token', 'Получить токен AudD': 'Get an AudD token', 'Client ID Jamendo': 'Jamendo Client ID', 'Получить Client ID Jamendo': 'Get a Jamendo Client ID',
+  'Сначала вставьте токен AudD в разделе «Ключи сервисов».': 'First paste your AudD token under “Service keys”.',
+  'Разрешите доступ к микрофону…': 'Allow microphone access…', 'Слушаю… {0} с': 'Listening… {0} s',
+  'Нет доступа к микрофону. Разрешите его в настройках приложения.': 'No microphone access. Allow it in the app settings.', 'Не получилось записать звук.': 'Could not record audio.',
+  'Файл больше 80 МБ. Обрежьте видео и попробуйте снова.': 'The file is larger than 80 MB. Trim the video and try again.', 'Достаю звук из файла…': 'Extracting audio from the file…',
+  'Не удалось достать звук из этого файла. Попробуйте MP4 со звуком.': 'Could not get audio from this file. Try an MP4 with sound.',
+  'Слышна только тишина. Сделайте звук громче и попробуйте снова.': 'Only silence is heard. Turn the sound up and try again.', 'Ищу песню… фрагмент {0} из {1}': 'Searching… clip {0} of {1}',
+  'AudD не принял токен. Проверьте его.': 'AudD rejected the token. Check it.', 'Закончились запросы AudD или не указан токен.': 'AudD requests have run out or the token is missing.',
+  'Сервис распознавания вернул ошибку {0}': 'The recognition service returned error {0}', 'Песня не найдена. Попробуйте другой фрагмент, где музыка громче и без голоса.': 'Song not found. Try another part where the music is louder and has no speech.',
+  'Нет связи с сервисом распознавания. Проверьте интернет.': 'Cannot reach the recognition service. Check your internet.',
+  'Эта песня уже есть в вашей библиотеке.': 'This song is already in your library.', 'Все площадки': 'All platforms', 'страница песни от AudD': 'song page from AudD', 'Открыть': 'Open',
+  'слушать или купить': 'listen or buy', 'покупка у автора, если он там есть': 'buy from the artist, if available', 'слушать в сервисе': 'listen in the service',
+  'Скачать в приложении': 'Download in the app', 'Где слушать или купить': 'Where to listen or buy', 'Нашёл! Проверьте, та ли это песня.': 'Found it! Check that this is the right song.',
+  'Чтобы проверить, можно ли скачать песню с Jamendo, добавьте Client ID в «Ключи сервисов».': 'To check whether Jamendo offers a download, add a Client ID under “Service keys”.',
+  'Проверяю Jamendo…': 'Checking Jamendo…', 'На Jamendo нет этой песни с разрешением на скачивание.': 'Jamendo has no downloadable copy of this song.',
+  '⬇︎ Скачать': '⬇︎ Download', 'Условия лицензии': 'License terms', 'Не удалось проверить Jamendo. Проверьте интернет и Client ID.': 'Could not check Jamendo. Check your internet and Client ID.',
+});
 const tr = (key, ...v) => ((lang === 'en' && EN[key]) || key).replace(/\{(\d)\}/g, (m, i) => v[i]);
 // Источник хранится по-русски, а показывается на выбранном языке
 let sourceText = s => !s ? '' : s.startsWith('Скачано с ') ? tr('Скачано с {0}', s.slice(10)) : tr(s);
@@ -824,6 +846,7 @@ function animate(section) {
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach(s => s.hidden = s.id !== b.dataset.tab);
+  if (b.dataset.tab !== 'scan' && $('scan').dataset.mode) cancelScan();
   render(); animate($(b.dataset.tab)); scrollTo(0, 0);
 });
 $('search').oninput = render;
@@ -836,8 +859,252 @@ function searchService(base) {
 // Ссылка на вашу страницу приёма донатов (https://…)
 const DONATE_URL = 'https://pay.cloudtips.ru/p/3979c751';
 $('donate').onclick = () => DONATE_URL ? openExternal(DONATE_URL) : toast(tr('Ссылка для поддержки скоро появится.'));
+/* ---------- Поиск музыки: распознавание по звуку и видео ---------- */
+const CLIP_SECONDS = 12, LISTEN_SECONDS = 10, SAMPLE_RATE = 16000;
+let keys = {};
+try { keys = JSON.parse(localStorage.getItem('wwerox-keys')) || {}; } catch {}
+for (const [id, name] of [['auddKey', 'audd'], ['jamendoKey', 'jamendo']]) {
+  $(id).value = keys[name] || '';
+  $(id).oninput = e => { keys[name] = e.target.value.trim(); try { localStorage.setItem('wwerox-keys', JSON.stringify(keys)); } catch {} };
+}
+$('getAudd').onclick = () => openExternal('https://dashboard.audd.io/');
+$('getJamendo').onclick = () => openExternal('https://devportal.jamendo.com/');
+
+// Запрос к сервису. В приложении его выполняет Android, в браузере fetch
+const apiWaiting = new Map();
+let apiNumber = 0;
+window.apiDone = (id, ok, body) => {
+  const wait = apiWaiting.get(id); if (!wait) return;
+  apiWaiting.delete(id); ok ? wait.yes(body) : wait.no(new Error('network'));
+};
+async function apiRequest(url, fields, fileBase64) {
+  let text;
+  if (window.Android?.apiRequest) {
+    const id = ++apiNumber;
+    text = await new Promise((yes, no) => {
+      apiWaiting.set(id, { yes, no });
+      setTimeout(() => window.apiDone(id, false, ''), 45000);
+      window.Android.apiRequest(id, url, JSON.stringify(fields || {}), fileBase64 || '');
+    });
+  } else {
+    let options;
+    if (fileBase64) {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(fields)) form.append(k, v);
+      form.append('file', new Blob([Uint8Array.from(atob(fileBase64), c => c.charCodeAt(0))], { type: 'audio/wav' }), 'clip.wav');
+      options = { method: 'POST', body: form };
+    }
+    text = await (await fetch(url, options)).text();
+  }
+  return JSON.parse(text);
+}
+
+// Моно 16 кГц в WAV: маленький файл, которого достаточно для распознавания
+function wavOf(samples) {
+  const bytes = new Uint8Array(44 + samples.length * 2), v = new DataView(bytes.buffer);
+  const word = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  word(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); word(8, 'WAVE'); word(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, SAMPLE_RATE, true); v.setUint32(28, SAMPLE_RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  word(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  samples.forEach((s, i) => v.setInt16(44 + i * 2, clamp(s, -1, 1) * 32767, true));
+  return bytes;
+}
+async function decodeSamples(blob) {
+  const decoded = await new OfflineAudioContext(1, 1, SAMPLE_RATE).decodeAudioData(await blob.arrayBuffer());
+  const mono = new Float32Array(decoded.length);
+  for (let c = 0; c < decoded.numberOfChannels; c++) {
+    const data = decoded.getChannelData(c);
+    for (let i = 0; i < data.length; i++) mono[i] += data[i] / decoded.numberOfChannels;
+  }
+  return mono;
+}
+const loudness = s => { let sum = 0; for (let i = 0; i < s.length; i++) sum += s[i] * s[i]; return Math.sqrt(sum / (s.length || 1)); };
+// До трёх разных мест записи: начало, середина, ближе к концу. Тихие места пропускаются
+function clipsOf(samples) {
+  const size = CLIP_SECONDS * SAMPLE_RATE, last = Math.max(0, samples.length - size);
+  return [...new Set([0, Math.floor(last / 2), last])]
+    .filter((at, i, all) => !i || at - all[i - 1] >= size / 2)
+    .map(at => samples.subarray(at, at + size)).filter(c => loudness(c) > 0.003);
+}
+
+let scanJob = 0, recorder = null, micStream = null, micContext = null;
+function scanState(text, mode = '') {
+  $('scanState').textContent = text;
+  if (mode) $('scan').dataset.mode = mode; else delete $('scan').dataset.mode;
+  $('scanStop').hidden = !mode;
+  $('scanVideo').disabled = !!mode;
+}
+function stopMic() {
+  if (recorder?.state === 'recording') recorder.stop();
+  micStream?.getTracks().forEach(t => t.stop());
+  micContext?.close().catch(() => {});
+  recorder = micStream = micContext = null;
+  $('orb').style.removeProperty('--level');
+}
+function cancelScan() { scanJob++; stopMic(); scanState(tr('Нажмите на круг, чтобы распознать песню вокруг')); }
+$('scanStop').onclick = cancelScan;
+document.addEventListener('visibilitychange', () => { if (document.hidden && $('scan').dataset.mode === 'listen') cancelScan(); });
+
+function needAudd() {
+  if (keys.audd) return false;
+  $('keys').open = true; $('keys').scrollIntoView({ behavior: 'smooth' });
+  alert(tr('Сначала вставьте токен AudD в разделе «Ключи сервисов».'));
+  return true;
+}
+// Анимация реагирует на настоящую громкость микрофона
+function watchLevel(stream, job) {
+  try {
+    micContext = new AudioContext();
+    const analyser = micContext.createAnalyser(); analyser.fftSize = 512;
+    micContext.createMediaStreamSource(stream).connect(analyser);
+    const data = new Float32Array(analyser.fftSize);
+    const tick = () => {
+      if (job !== scanJob || !micStream) return;
+      analyser.getFloatTimeDomainData(data);
+      $('orb').style.setProperty('--level', Math.min(1, loudness(data) * 6).toFixed(2));
+      requestAnimationFrame(tick);
+    };
+    tick();
+  } catch {}
+}
+async function listen() {
+  if ($('scan').dataset.mode || needAudd()) return;
+  const job = ++scanJob;
+  $('scanResult').hidden = true;
+  audio.pause();
+  scanState(tr('Разрешите доступ к микрофону…'), 'listen');
+  try {
+    // Обработка голоса выключена: она портит музыку и мешает распознаванию
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (job !== scanJob) return stream.getTracks().forEach(t => t.stop());
+    micStream = stream; watchLevel(stream, job);
+    const parts = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e => parts.push(e.data);
+    const finished = new Promise(ok => recorder.onstop = ok);
+    recorder.start();
+    for (let left = LISTEN_SECONDS; left > 0 && job === scanJob; left--) {
+      scanState(tr('Слушаю… {0} с', left), 'listen');
+      await new Promise(ok => setTimeout(ok, 1000));
+    }
+    if (job !== scanJob) return;
+    const type = recorder.mimeType;
+    recorder.stop(); await finished; stopMic();
+    await recognize(await decodeSamples(new Blob(parts, { type })), job);
+  } catch (e) {
+    if (job !== scanJob) return;
+    stopMic();
+    scanState(tr(e?.name === 'NotAllowedError' ? 'Нет доступа к микрофону. Разрешите его в настройках приложения.' : 'Не получилось записать звук.'));
+  }
+}
+$('orb').onclick = listen;
+$('scanVideo').onclick = () => { if (!needAudd()) $('videoFile').click(); };
+$('videoFile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  if (file.size > 80 * 1024 * 1024) return alert(tr('Файл больше 80 МБ. Обрежьте видео и попробуйте снова.'));
+  const job = ++scanJob;
+  $('scanResult').hidden = true;
+  scanState(tr('Достаю звук из файла…'), 'search');
+  let samples;
+  try { samples = await decodeSamples(file); }
+  catch { if (job === scanJob) scanState(tr('Не удалось достать звук из этого файла. Попробуйте MP4 со звуком.')); return; }
+  if (job === scanJob) await recognize(samples, job);
+};
+
+async function recognize(samples, job) {
+  const clips = clipsOf(samples);
+  if (!clips.length) return scanState(tr('Слышна только тишина. Сделайте звук громче и попробуйте снова.'));
+  try {
+    for (let i = 0; i < clips.length; i++) {
+      scanState(tr('Ищу песню… фрагмент {0} из {1}', i + 1, clips.length), 'search');
+      const answer = await apiRequest('https://api.audd.io/', { api_token: keys.audd, return: 'apple_music' }, await base64Of(new Blob([wavOf(clips[i])])));
+      if (job !== scanJob) return;
+      if (answer.status !== 'success') {
+        const code = answer.error?.error_code;
+        return scanState(code === 900 ? tr('AudD не принял токен. Проверьте его.')
+          : code === 901 ? tr('Закончились запросы AudD или не указан токен.')
+          : tr('Сервис распознавания вернул ошибку {0}', code || '?'));
+      }
+      if (answer.result?.title) return showMatch(answer.result, job);
+    }
+    scanState(tr('Песня не найдена. Попробуйте другой фрагмент, где музыка громче и без голоса.'));
+  } catch { if (job === scanJob) scanState(tr('Нет связи с сервисом распознавания. Проверьте интернет.')); }
+}
+
+// Сравнение названий: без регистра, скобок и знаков
+const plain = s => String(s || '').normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const httpsOnly = s => { try { const u = new URL(s); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
+// Только та же песня того же исполнителя, которую автор разрешил скачивать
+async function jamendoMatches(artist, title) {
+  const url = 'https://api.jamendo.com/v3.0/tracks/?format=json&limit=20&audioformat=mp32&client_id=' + encodeURIComponent(keys.jamendo) +
+    '&namesearch=' + encodeURIComponent(title) + '&artist_name=' + encodeURIComponent(artist);
+  const answer = await apiRequest(url);
+  if (answer.headers?.status !== 'success') throw new Error('jamendo');
+  return (answer.results || []).filter(x => x.audiodownload_allowed === true && cleanUrl(x.audiodownload)
+    && plain(x.name) === plain(title) && plain(x.artist_name) === plain(artist)).slice(0, 3);
+}
+function sourceRow(name, note, label, action) {
+  const row = el('div', '', 'source'), text = el('span', '');
+  text.append(el('b', name), el('small', note));
+  row.append(text, el('button', label, 'btn', action));
+  return row;
+}
+async function showMatch(found, job) {
+  const title = String(found.title), artist = String(found.artist || ''), full = `${artist} - ${title}`;
+  const box = $('scanResult');
+  const art = el('div', '♪', 'matchArt');
+  const picture = httpsOnly(found.apple_music?.artwork?.url?.replace('{w}', '300').replace('{h}', '300'));
+  if (picture) { art.textContent = ''; art.style.backgroundImage = `url("${picture}")`; }
+  const head = el('div', '', 'match'), text = el('div', '');
+  text.append(el('h3', title), el('p', artist), el('small', [found.album, String(found.release_date || '').slice(0, 4)].filter(Boolean).join(' · ')));
+  head.append(art, text);
+  const mine = el('p', tr('Эта песня уже есть в вашей библиотеке.'), 'hint');
+  mine.hidden = !tracks.some(t => !t.missing && !t.link && [t.title, t.file].some(n => plain(n) === plain(full)));
+  const free = el('div', '');
+  const q = encodeURIComponent(`${artist} ${title}`);
+  const places = el('div', '');
+  const link = httpsOnly(found.song_link);
+  if (link) places.append(sourceRow(tr('Все площадки'), tr('страница песни от AudD'), tr('Открыть'), () => openExternal(link)));
+  for (const [name, note, url] of [
+    ['Apple Music / iTunes', tr('слушать или купить'), httpsOnly(found.apple_music?.url) || 'https://music.apple.com/search?term=' + q],
+    ['Bandcamp', tr('покупка у автора, если он там есть'), 'https://bandcamp.com/search?q=' + q],
+    ['Spotify', tr('слушать в сервисе'), 'https://open.spotify.com/search/' + q],
+    ['YouTube Music', tr('слушать в сервисе'), 'https://music.youtube.com/search?q=' + q],
+    ['SoundCloud', tr('слушать в сервисе'), 'https://soundcloud.com/search?q=' + q],
+  ]) places.append(sourceRow(name, note, tr('Открыть'), () => openExternal(url)));
+  box.replaceChildren(head, mine, el('h3', tr('Скачать в приложении')), free, el('h3', tr('Где слушать или купить')), places);
+  box.hidden = false; animate(box);
+  scanState(tr('Нашёл! Проверьте, та ли это песня.'));
+  navigator.vibrate?.(60);
+
+  const say = message => free.replaceChildren(el('p', message, 'hint'));
+  if (!keys.jamendo) return say(tr('Чтобы проверить, можно ли скачать песню с Jamendo, добавьте Client ID в «Ключи сервисов».'));
+  say(tr('Проверяю Jamendo…'));
+  try {
+    const list = await jamendoMatches(artist, title);
+    if (job !== scanJob) return;
+    if (!list.length) return say(tr('На Jamendo нет этой песни с разрешением на скачивание.'));
+    free.replaceChildren(...list.map(x => {
+      const row = sourceRow('Jamendo', `${x.artist_name} - ${x.name}`, tr('⬇︎ Скачать'), () => downloadFound(x));
+      const license = httpsOnly(String(x.license_ccurl || '').replace(/^http:/, 'https:'));
+      if (license) row.firstChild.append(el('button', tr('Условия лицензии'), 'license', () => openExternal(license)));
+      return row;
+    }));
+  } catch { if (job === scanJob) say(tr('Не удалось проверить Jamendo. Проверьте интернет и Client ID.')); }
+}
+function downloadFound(x) {
+  if (downloadName) return toast(tr('Подождите, файл ещё скачивается'));
+  const url = cleanUrl(x.audiodownload);
+  if (!url) return;
+  if (!window.Android?.download) return alert(tr('Скачивание работает только в приложении.'));
+  downloadName = safeName(`${x.artist_name} - ${x.name}`) + '.mp3'; downloadUrl = url;
+  toast(tr('Скачиваю…'));
+  window.Android.download(url);
+}
 // Канал: сначала прямо в приложении Telegram (без сайта t.me), есть и запасные способы
-const CHANNEL_URL = 'https://t.me/soundcloud_youtube_music_bot';
+const CHANNEL_URL = 'https://soundcloud_youtube_music_bot';
 const CHANNEL_APP = 'tg://resolve?domain=soundcloud_youtube_music_bot&post=125';
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); toast(tr('Ссылка скопирована')); }

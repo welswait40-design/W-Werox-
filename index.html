@@ -39,6 +39,26 @@
     <div class="bar"><button class="btn" id="playLiked">♥ Слушать любимое</button><select id="sort" aria-label="Sort"><option value="new">Сначала новые</option><option value="title">По названию</option><option value="plays">Чаще слушаю</option></select></div>
     <ul id="tracks"></ul>
   </section>
+  <section id="scan" class="tab" hidden>
+    <h2>Поиск музыки</h2>
+    <div id="orbBox">
+      <span class="ring"></span><span class="ring"></span><span class="ring"></span>
+      <button id="orb" aria-label="Слушать"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5.5 5.5"/><path class="w" d="M7 9.5v2"/><path class="w" d="M9.3 7.5v6"/><path class="w" d="M11.7 8.8v3.4"/><path class="w" d="M14 9.7v1.6"/></svg><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></button>
+    </div>
+    <p id="scanState" role="status">Нажмите на круг, чтобы распознать песню вокруг</p>
+    <div class="bar"><button class="btn accent" id="scanVideo">🎬 Найти по видео или аудио</button><button class="btn" id="scanStop" hidden>Отмена</button></div>
+    <input id="videoFile" type="file" accept="video/*" hidden>
+    <div id="scanResult" hidden></div>
+    <p class="hint">Распознавание может ошибаться или не найти песню: ремиксы, шум и изменённая скорость мешают. Нужен интернет. В сервис AudD отправляется только короткий звуковой фрагмент, видео целиком не отправляется.</p>
+    <details id="keys" class="card"><summary>Ключи сервисов</summary>
+      <p class="hint">Для распознавания нужен ваш токен AudD. Для скачивания нужен Client ID Jamendo. Они хранятся только на этом телефоне. Никому их не отправляйте.</p>
+      <label class="keyline"><span>Токен AudD</span><input id="auddKey" class="field" type="password" autocomplete="off" spellcheck="false"></label>
+      <button class="btn wide" id="getAudd">Получить токен AudD</button>
+      <label class="keyline"><span>Client ID Jamendo</span><input id="jamendoKey" class="field" type="password" autocomplete="off" spellcheck="false"></label>
+      <button class="btn wide" id="getJamendo">Получить Client ID Jamendo</button>
+    </details>
+  </section>
+
   <section id="find" class="tab" hidden>
     <div class="bar seg"><button id="modeServices" class="active">Сервисы</button><button id="modePeople">Люди</button></div>
     <div id="services">
@@ -146,12 +166,13 @@
       <div class="bar"><button class="btn accent" id="backup">Сохранить копию</button><label class="btn">Восстановить<input id="restore" type="file" accept=".txt,.json" hidden></label></div>
       <small>В копии: плейлисты, лайки, жанры, прослушивания, ссылки, ник и аватар. Аудиофайлы не входят.</small>
     </div>
-    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 7.1</p><b>by wels wait</b></div>
+    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 7.2</p><b>by wels wait</b></div>
   </section>
 </main>
 <nav>
   <button data-tab="lib" class="on"><b>♫</b>Музыка</button>
   <button data-tab="find"><b>⌕</b>Поиск</button>
+  <button data-tab="scan" class="scanTab"><b><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5.5 5.5"/><path class="w" d="M7 9.5v2"/><path class="w" d="M9.3 7.5v6"/><path class="w" d="M11.7 8.8v3.4"/><path class="w" d="M14 9.7v1.6"/></svg></b><span>Поиск музыки</span></button>
   <button data-tab="pl"><b>☰</b>Плейлисты</button>
   <button data-tab="support"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path class="h" d="M12 10.2C7.6 7.4 7 6 7 4.6a2.6 2.6 0 0 1 5-1 2.6 2.6 0 0 1 5 1c0 1.4-.6 2.8-5 5.6Z"/><path class="c" d="M4 13h13v3.5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5ZM17 14.5h1.2a2.4 2.4 0 0 1 0 4.8H16.4"/></svg></b>Автору</button>
   <button data-tab="set"><b>⚙&#xFE0E;</b>Настройки</button>
