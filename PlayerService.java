@@ -29,6 +29,7 @@ public class PlayerService extends Service {
     static float speed = 1f;
     static boolean english = true;
     static Bitmap cover;
+    static boolean loop;
 
     // Обложка песни, а если её нет, значок приложения
     private Bitmap art() { return cover != null ? cover : BitmapFactory.decodeResource(getResources(), R.drawable.icon); }
@@ -64,6 +65,9 @@ public class PlayerService extends Service {
             @Override public void onSkipToNext() { send("next", 0); }
             @Override public void onSkipToPrevious() { send("prev", 0); }
             @Override public void onSeekTo(long ms) { send("seek", ms / 1000.0); }
+            @Override public void onCustomAction(String action, android.os.Bundle extras) {
+                if ("loop".equals(action)) send("loop", 0);
+            }
         });
         session.setActive(true);
         registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
@@ -89,6 +93,7 @@ public class PlayerService extends Service {
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
                         | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT
                         | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
+                .addCustomAction(new PlaybackState.CustomAction.Builder("loop", loopLabel(), loopIcon()).build())
                 .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
                         positionMs, playing ? speed : 0f)
                 .build());
@@ -104,6 +109,10 @@ public class PlayerService extends Service {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Action.Builder(Icon.createWithResource(this, icon), label, pi).build();
     }
+
+    // Разные значки: песня по кругу включена или нет
+    private int loopIcon() { return loop ? android.R.drawable.ic_popup_sync : android.R.drawable.ic_menu_rotate; }
+    private String loopLabel() { return loop ? t("Loop is on", "Повтор включён") : t("Loop song", "Повтор песни"); }
 
     private Notification buildNotification() {
         PendingIntent open = PendingIntent.getActivity(this, 0,
@@ -122,6 +131,7 @@ public class PlayerService extends Service {
                         ? button(android.R.drawable.ic_media_pause, t("Pause", "Пауза"), "pause")
                         : button(android.R.drawable.ic_media_play, t("Play", "Играть"), "play"))
                 .addAction(button(android.R.drawable.ic_media_next, t("Next", "Дальше"), "next"))
+                .addAction(button(loopIcon(), loopLabel(), "loop"))
                 .setStyle(new Notification.MediaStyle()
                         .setMediaSession(session.getSessionToken())
                         .setShowActionsInCompactView(0, 1, 2))

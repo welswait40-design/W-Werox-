@@ -517,6 +517,8 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface
+        public void setLoop(boolean loop) { runOnUiThread(() -> PlayerService.loop = loop); }
+        @JavascriptInterface
         public void setSpeed(float speed) { PlayerService.speed = speed; }
         @JavascriptInterface
         public void saveFile(String name, String text) {

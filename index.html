@@ -16,12 +16,6 @@
     <button id="play" aria-label="Играть или пауза">▶&#xFE0E;</button>
     <button id="next" aria-label="Дальше">⏭&#xFE0E;</button>
   </div>
-  <div id="more"><div>
-    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка">
-    <div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
-    <button id="fxNow" class="wide">🎚 Настроить звук этой песни</button>
-    <div class="extra"><button id="shuffle">Перемешать</button><button id="likeNow" aria-label="Лайк">♡</button><button id="repeat">Повтор</button></div>
-  </div></div>
   <div id="bar"><i id="fill"></i></div>
 </div>
 
@@ -99,10 +93,13 @@
       <button class="btn accent" id="newPl">+ Плейлист</button>
       <label class="btn">Импорт<input id="importPl" type="file" accept=".txt,.json" hidden></label>
     </div>
+    <button id="folder" hidden aria-expanded="true"><span class="ficon" aria-hidden="true"><i></i><i></i><i></i></span><span class="ctext"><b>Музыка</b><small id="folderInfo"></small></span><span class="arrow" aria-hidden="true">›</span></button>
+    <p id="folderHint" class="hint" hidden></p>
     <ul id="playlists"></ul>
     <div id="plView" hidden>
       <h2 id="plName"></h2>
       <div class="bar">
+        <button class="btn accent wide" id="getPl" hidden></button>
         <button class="btn accent" id="playPl">▶&#xFE0E; Слушать</button>
         <button class="btn" id="sharePl">Поделиться</button>
         <button class="btn" id="sendPl">Отправить с песнями</button>
@@ -166,7 +163,7 @@
       <div class="bar"><button class="btn accent" id="backup">Сохранить копию</button><label class="btn">Восстановить<input id="restore" type="file" accept=".txt,.json" hidden></label></div>
       <small>В копии: плейлисты, лайки, жанры, прослушивания, ссылки, ник и аватар. Аудиофайлы не входят.</small>
     </div>
-    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 7.2</p><b>by wels wait</b></div>
+    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 7.3</p><b>by wels wait</b></div>
   </section>
 </main>
 <nav>
@@ -179,6 +176,23 @@
 </nav>
 <div id="toast" role="status"></div>
 <dialog id="sheet"><div class="grip"></div><small id="sheetSource"></small><h3 id="sheetTitle"></h3><p>Добавить в…</p><div id="sheetItems"></div><form method="dialog"><button class="btn wide">Только в библиотеку</button></form></dialog>
+<dialog id="player" aria-label="Плеер"><div id="pBg"></div>
+  <form method="dialog" class="phead"><button id="pClose" aria-label="Свернуть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><span>Сейчас играет</span><i></i></form>
+  <div id="stage"><span class="halo"></span><span class="halo"></span><div id="disc"><div id="discArt"></div><i></i></div></div>
+  <div id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="pInfo"><h3 id="pTitle"></h3><p id="pSub"></p></div>
+  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка">
+  <div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+  <div class="controls">
+    <button id="shuffle" aria-label="Перемешать"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c6 0 6 12 12 12h3M3 18h3c2 0 3.200-1.300 4.200-3M13.800 9C14.800 7.300 16 6 18 6h3M18.500 3.500 21 6l-2.500 2.500M18.500 15.500 21 18l-2.500 2.500"/></svg></button>
+    <button id="pPrev" aria-label="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M19 5v14L8.500 12zM5 5h2.600v14H5z"/></svg></button>
+    <button id="pPlay" aria-label="Играть или пауза"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f play" d="M8 5v14l11-7z"/><path class="f pause" d="M7 5h3.600v14H7zM13.400 5H17v14h-3.600z"/></svg></button>
+    <button id="pNext" aria-label="Дальше"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M5 5v14l10.500-7zM16.400 5H19v14h-2.600z"/></svg></button>
+    <button id="repeat" aria-label="Повтор"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2.500 20.500 6 17 9.500M3.500 11V9a3 3 0 0 1 3-3h14M7 21.500 3.500 18 7 14.500M20.500 13v2a3 3 0 0 1-3 3h-14"/></svg><b>1</b></button>
+  </div>
+  <p id="repeatLabel" role="status"></p>
+  <div class="extra"><button id="likeNow" aria-label="Лайк">♡</button><button id="fxNow">🎚 Настроить звук этой песни</button></div>
+</dialog>
 <audio id="audio" preload="auto"></audio>
 <dialog id="fx"><div class="grip"></div><small>Настроить звук</small><h3 id="fxTitle"></h3>
   <div class="presets"><button id="pBass">🔊 Bass boosted</button><button id="pFast">⚡ Speed up</button><button id="pSlow">🌙 Slowed</button><button id="pNone">Обычный</button></div>
