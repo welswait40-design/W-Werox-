@@ -16,6 +16,10 @@
     <button id="play" aria-label="Играть или пауза">▶&#xFE0E;</button>
     <button id="next" aria-label="Дальше">⏭&#xFE0E;</button>
   </div>
+  <div id="pickBar" hidden role="toolbar" aria-label="Выбор песен">
+    <b id="pickCount"></b>
+    <button id="pickAll" class="btn">Все</button><button id="pickAdd" class="btn accent">В плейлист</button><button id="pickDel" class="btn danger">Удалить</button><button id="pickX" class="btn" aria-label="Отмена">✕</button>
+  </div>
   <div id="bar"><i id="fill"></i></div>
 </div>
 
@@ -56,9 +60,14 @@
   <section id="find" class="tab" hidden>
     <div class="bar seg"><button id="modeServices" class="active">Сервисы</button><button id="modePeople">Люди</button></div>
     <div id="services">
-    <button id="channel" class="channel">
+    <button id="channel" class="channel tilt">
       <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span class="ctext"><b>Канал W-NEXUS</b><small>Открыть в Telegram</small></span>
+      <span class="ctext"><b>Канал по поиску музыки</b><small>Открыть в Telegram</small></span>
+      <span class="arrow" aria-hidden="true">›</span>
+    </button>
+    <button id="botCard" class="channel bot tilt">
+      <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="ctext"><b>Бот быстрого поиска</b><small>@soundcloud_treki_bot</small></span>
       <span class="arrow" aria-hidden="true">›</span>
     </button>
     <h2>Поиск песен</h2>
@@ -163,7 +172,7 @@
       <div class="bar"><button class="btn accent" id="backup">Сохранить копию</button><label class="btn">Восстановить<input id="restore" type="file" accept=".txt,.json" hidden></label></div>
       <small>В копии: плейлисты, лайки, жанры, прослушивания, ссылки, ник и аватар. Аудиофайлы не входят.</small>
     </div>
-    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 7.4</p><b>by wels wait</b></div>
+    <div class="card about"><h3>О приложении</h3><div class="logo">W-Werox</div><p>Version 7.5</p><b>by wels wait</b></div>
   </section>
 </main>
 <nav>
@@ -178,7 +187,7 @@
 <dialog id="sheet"><div class="grip"></div><small id="sheetSource"></small><h3 id="sheetTitle"></h3><p>Добавить в…</p><div id="sheetItems"></div><form method="dialog"><button class="btn wide">Только в библиотеку</button></form></dialog>
 <dialog id="player" aria-label="Плеер"><div id="pBg"></div>
   <form method="dialog" class="phead"><button id="pClose" aria-label="Свернуть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><span>Сейчас играет</span><i></i></form>
-  <div id="stage"><span class="halo"></span><span class="halo"></span><div id="disc"><div id="discArt"></div><i></i></div></div>
+  <div id="stage"><span class="halo"></span><span class="halo"></span><div id="tilt"><div id="disc"><div id="discArt"></div><i></i></div></div></div>
   <div id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div id="pInfo"><h3 id="pTitle"></h3><p id="pSub"></p></div>
   <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка">

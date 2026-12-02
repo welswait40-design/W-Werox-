@@ -7,7 +7,7 @@ const prefs = (() => { try { return JSON.parse(localStorage.getItem('wwerox')) |
 const savePrefs = () => { try { localStorage.setItem('wwerox', JSON.stringify(prefs)); } catch {} };
 let lang = prefs.lang === 'ru' ? 'ru' : 'en';
 const EN = {
- "Канал W-NEXUS": "W-NEXUS channel",
+ "Канал по поиску музыки": "Music search channel", "Бот быстрого поиска": "Quick search bot",
  "Открыть в Telegram": "Open in Telegram",
  "Твоя музыка. Твой вайб.": "Your music. Your vibe.",
  "+ Музыка": "+ Music",
@@ -210,7 +210,7 @@ Object.assign(EN, {
   'Выше 200% звук может искажаться. Громкий звук вредит слуху, особенно в наушниках, и может повредить динамик.': 'Above 200% the sound may distort. Loud sound can damage your hearing, especially with headphones, and may damage the speaker.',
 });
 Object.assign(EN, {
-  'Канал W-NEXUS': 'W-NEXUS channel', 'Открыть в приложении Telegram': 'Open in the Telegram app', 'Открыть в браузере': 'Open in browser',
+  'Открыть в приложении Telegram': 'Open in the Telegram app', 'Открыть в браузере': 'Open in browser',
   'Скопировать ссылку': 'Copy link', 'Ссылка скопирована': 'Link copied',
 });
 Object.assign(EN, {
@@ -255,6 +255,12 @@ Object.assign(EN, {
   '{0}. Поставил: бас +{1} дБ, громкость {2}%, чистый звук.': '{0}. Set: bass +{1} dB, volume {2}%, clear sound.',
   'Где в песне бас: чем выше полоска, тем он сильнее. Нажмите, чтобы перемотать.': 'Where the bass is: the taller the bar, the stronger it is. Tap to seek.',
   'Бас, скорость, 8D и чистый звук сохраняются только для этой песни. Сам файл не меняется.': 'Bass, speed, 8D and clear sound are saved for this song only. The file itself is not changed.',
+});
+Object.assign(EN, {
+  'Выбрано: {0}': 'Selected: {0}', 'Все': 'All', 'В плейлист': 'To playlist', 'Удалить': 'Delete', 'Выбор песен': 'Select songs',
+  'Вы точно хотите их удалять?': 'Are you sure you want to delete them?', 'и ещё {0}': 'and {0} more',
+  'Удалено песен: {0}': 'Songs deleted: {0}', 'Добавлено песен: {0}': 'Songs added: {0}', 'Куда добавить выбранные?': 'Where to add the selected songs?',
+  'Песни уже удалены из библиотеки и плейлистов. Файлы на телефоне вне приложения не затронуты.': 'The songs are removed from the library and playlists. Files outside the app are not touched.',
 });
 const tr = (key, ...v) => ((lang === 'en' && EN[key]) || key).replace(/\{(\d)\}/g, (m, i) => v[i]);
 // Источник хранится по-русски, а показывается на выбранном языке
@@ -493,8 +499,8 @@ async function replaceTrack(oldId, newId) {
   tracks = tracks.filter(t => t.id !== oldId);
 }
 
-async function removeTrack(t) {
-  if (!confirm(tr('Удалить «{0}»?', t.title))) return;
+async function removeTrack(t, ask = true) {
+  if (ask && !confirm(tr('Удалить «{0}»?', t.title))) return;
   await req(store('tracks', 'readwrite').delete(t.id));
   await req(store('audio', 'readwrite').delete(t.id));
   for (const p of playlists) { p.ids = p.ids.filter(i => i !== t.id); await savePl(p); }
@@ -505,7 +511,7 @@ async function removeTrack(t) {
     if (i === pos) { audio.pause(); audio.removeAttribute('src'); pos = -1; hideIsland(); }
     else if (i < pos) pos--;
   }
-  render();
+  if (ask) render();
 }
 
 /* ---------- Плеер ---------- */
@@ -666,7 +672,9 @@ function openFx(t) {
   fxTrack = t; $('fxTitle').textContent = t.title; fxView(); $('fx').showModal();
 }
 // Бас и скорость можно сочетать, например Bass boosted + Speed up
-$('pBass').onclick = () => setFx({ bass: fxOf(fxTrack).bass >= 8 ? 0 : 8 });
+// Bass boosted: усиливает бас, поднимает громкость песни и включает чистый звук. Повторное нажатие всё возвращает
+$('pBass').onclick = () => fxOf(fxTrack).bass >= 8 ? setFx({ bass: 0, volume: 0, clear: 0 })
+  : setFx({ bass: 10, clear: 1, volume: globalVolume() >= 1.5 ? 0 : 1.5 });
 $('pFast').onclick = () => setFx({ speed: fxOf(fxTrack).speed === 1.25 ? 0 : 1.25 });
 $('pSlow').onclick = () => setFx({ speed: fxOf(fxTrack).speed === 0.8 ? 0 : 0.8 });
 $('pNone').onclick = () => { $('autoText').textContent = ''; setFx({ bass: 0, speed: 0, volume: 0, d8: 0, clear: 0 }); };
@@ -923,6 +931,35 @@ $('player').addEventListener('touchend', e => {
   else if (dy > 100 && dy > Math.abs(dx) * 1.5 && top <= 0) $('player').close();
 }, { passive: true });
 setRepeat(prefs.repeat);
+/* ---------- 3D: наклон карточек пальцем и диска наклоном телефона ---------- */
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tiltOn(node, max = 9) {
+  if (still) return;
+  const set = (rx, ry) => { node.style.setProperty('--rx', rx.toFixed(1) + 'deg'); node.style.setProperty('--ry', ry.toFixed(1) + 'deg'); };
+  node.addEventListener('pointermove', e => {
+    const b = node.getBoundingClientRect();
+    set(-((e.clientY - b.top) / b.height - 0.5) * max * 2, ((e.clientX - b.left) / b.width - 0.5) * max * 2);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) node.addEventListener(ev, () => set(0, 0));
+}
+document.querySelectorAll('.tilt').forEach(n => tiltOn(n));
+tiltOn($('orbBox'), 14); tiltOn($('folder'), 6);
+let tiltTimer = 0;
+window.addEventListener('deviceorientation', e => {
+  if (still || !$('player').open || e.beta == null || tiltTimer) return;
+  tiltTimer = requestAnimationFrame(() => {
+    tiltTimer = 0;
+    $('tilt').style.setProperty('--rx', clamp((e.beta - 50) * -0.35, -18, 18).toFixed(1) + 'deg');
+    $('tilt').style.setProperty('--ry', clamp((e.gamma || 0) * 0.45, -22, 22).toFixed(1) + 'deg');
+  });
+});
+$('player').addEventListener('pointermove', e => {
+  if (still || e.pointerType === 'mouse' && !e.buttons) return;
+  const b = $('stage').getBoundingClientRect();
+  $('tilt').style.setProperty('--rx', clamp(-((e.clientY - b.top) / b.height - 0.5) * 24, -18, 18).toFixed(1) + 'deg');
+  $('tilt').style.setProperty('--ry', clamp(((e.clientX - b.left) / b.width - 0.5) * 30, -22, 22).toFixed(1) + 'deg');
+});
+$('player').addEventListener('pointerup', () => { $('tilt').style.setProperty('--rx', '0deg'); $('tilt').style.setProperty('--ry', '0deg'); });
 $('likeNow').onclick = () => { const t = byId(queue[pos]); if (t) toggleLike(t); };
 // Свайп по окошку: влево — следующий трек, вправо — предыдущий
 let swipe = null;
@@ -958,8 +995,68 @@ function openExternal(url) {
   window.open(url, '_blank', 'noopener');
 }
 function hue(text) { let h = 0; for (const c of text) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
+/* ---------- Выбор нескольких песен (долгое нажатие) ---------- */
+const picked = new Set();
+function pickView() {
+  document.querySelectorAll('li[data-id]').forEach(li => li.classList.toggle('picked', picked.has(li.dataset.id)));
+  document.body.classList.toggle('picking', picked.size > 0);
+  const was = $('pickBar').hidden; $('pickBar').hidden = !picked.size;
+  if (was && picked.size) animate($('pickBar'));
+  $('pickCount').textContent = tr('Выбрано: {0}', picked.size);
+}
+function togglePick(t, on = !picked.has(t.id)) {
+  on ? picked.add(t.id) : picked.delete(t.id);
+  pickView(); navigator.vibrate?.(on ? 25 : 10);
+}
+function clearPick() { picked.clear(); pickView(); }
+const pickedTracks = () => tracks.filter(t => picked.has(t.id));
+$('pickX').onclick = clearPick;
+$('pickAll').onclick = () => {
+  const ids = [...document.querySelectorAll('#tracks li[data-id], #found li[data-id]')].map(li => li.dataset.id);
+  const everyone = ids.every(id => picked.has(id));
+  ids.forEach(id => everyone ? picked.delete(id) : picked.add(id)); pickView();
+};
+$('pickDel').onclick = async () => {
+  const list = pickedTracks(); if (!list.length) return;
+  const names = list.slice(0, 15).map(t => '• ' + t.title);
+  if (list.length > 15) names.push(tr('и ещё {0}', list.length - 15));
+  if (!confirm(`${tr('Вы точно хотите их удалять?')}\n\n${names.join('\n')}`)) return;
+  for (const t of list) await removeTrack(t, false);
+  clearPick(); render(); toast(tr('Удалено песен: {0}', list.length));
+};
+$('pickAdd').onclick = () => {
+  const list = pickedTracks(); if (!list.length) return;
+  if (!playlists.length) return alert(tr('Сначала создайте плейлист на вкладке «Плейлисты».'));
+  showMenu(tr('Куда добавить выбранные?'), playlists.map(p => [p.name, async () => {
+    let added = 0;
+    for (const t of list) if (!p.ids.includes(t.id)) { p.ids.push(t.id); added++; }
+    await savePl(p); clearPick(); render(); toast(tr('Добавлено песен: {0}', added));
+  }]));
+};
+// Долгое нажатие на строку включает выбор, дальше строки выбираются обычным нажатием
+function holdToPick(li, t) {
+  let timer = 0, x = 0, y = 0, fired = false;
+  const stop = () => clearTimeout(timer);
+  li.addEventListener('pointerdown', e => {
+    if (e.target.closest('.heart') || e.button > 0) return;
+    fired = false; x = e.clientX; y = e.clientY; stop();
+    timer = setTimeout(() => { fired = true; togglePick(t, true); }, 480);
+  });
+  li.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 12) stop(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) li.addEventListener(ev, stop);
+  li.addEventListener('contextmenu', e => e.preventDefault());
+  // Нажатие после долгого или в режиме выбора не запускает песню
+  li.addEventListener('click', e => {
+    if (!fired && !picked.size) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (!fired && !e.target.closest('.heart')) togglePick(t);
+    fired = false;
+  }, true);
+}
 function row(t, listIds, extra = [], note, i = 0) {
   const li = document.createElement('li');
+  li.dataset.id = t.id; if (picked.has(t.id)) li.classList.add('picked');
+  holdToPick(li, t);
   li.style.setProperty('--i', Math.min(i, 10));
   if (queue[pos] === t.id) li.className = 'playing';
   const art = el('div', t.link ? '↗' : t.missing ? '!' : '♪', 'art');
@@ -1090,7 +1187,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach(s => s.hidden = s.id !== b.dataset.tab);
   if (b.dataset.tab !== 'scan' && $('scan').dataset.mode) cancelScan();
-  render(); animate($(b.dataset.tab)); scrollTo(0, 0);
+  clearPick(); render(); animate($(b.dataset.tab)); scrollTo(0, 0);
 });
 $('search').oninput = render;
 $('query').oninput = render;
@@ -1347,17 +1444,20 @@ function downloadFound(x) {
   window.Android.download(url);
 }
 // Канал: сначала прямо в приложении Telegram (без сайта t.me), есть и запасные способы
-const CHANNEL_URL = 'https://t.me/soundcloud_youtube_music_bot';
-const CHANNEL_APP = 'tg://resolve?domain=soundcloud_youtube_music_bot&post=125';
+const CHANNEL_URL = 'https://t.me/W_W_NEXUS/125';
+const CHANNEL_APP = 'tg://resolve?domain=W_W_NEXUS&post=125';
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); toast(tr('Ссылка скопирована')); }
   catch { alert(text); }
 }
-$('channel').onclick = () => showMenu(tr('Канал W-NEXUS'), [
-  [tr('Открыть в приложении Telegram'), () => { location.href = CHANNEL_APP; }],
-  [tr('Открыть в браузере'), () => openExternal(CHANNEL_URL)],
-  [tr('Скопировать ссылку'), () => copyText(CHANNEL_URL)],
+const BOT_URL = 'https://t.me/soundcloud_treki_bot', BOT_APP = 'tg://resolve?domain=soundcloud_treki_bot';
+const telegramMenu = (title, app, web) => showMenu(title, [
+  [tr('Открыть в приложении Telegram'), () => { location.href = app; }],
+  [tr('Открыть в браузере'), () => openExternal(web)],
+  [tr('Скопировать ссылку'), () => copyText(web)],
 ]);
+$('channel').onclick = () => telegramMenu(tr('Канал по поиску музыки'), CHANNEL_APP, CHANNEL_URL);
+$('botCard').onclick = () => telegramMenu(tr('Бот быстрого поиска'), BOT_APP, BOT_URL);
 $('goSpotify').onclick = () => searchService(q => 'https://open.spotify.com/search/' + q);
 $('goSc').onclick = () => searchService(q => 'https://soundcloud.com/search?q=' + q);
 $('goYt').onclick = () => searchService(q => 'https://music.youtube.com/search?q=' + q);
