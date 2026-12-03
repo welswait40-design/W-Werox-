@@ -285,9 +285,14 @@ const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.o
 function openDb() {
   const r = indexedDB.open('my-music', 2);
   r.onupgradeneeded = e => {
-    r.result.createObjectStore('tracks', { keyPath: 'id' });
-    r.result.createObjectStore('audio');
-    r.result.createObjectStore('playlists', { keyPath: 'id' });
+    // Важно: на телефонах, где база уже существует (версия 1), нельзя трогать старые
+    // хранилища заново — IndexedDB выдаёт ошибку и ломает открытие базы, а вместе
+    // с ним и всю библиотеку. Создаём только то, чего ещё не было.
+    if (e.oldVersion < 1) {
+      r.result.createObjectStore('tracks', { keyPath: 'id' });
+      r.result.createObjectStore('audio');
+      r.result.createObjectStore('playlists', { keyPath: 'id' });
+    }
     if (e.oldVersion < 2) r.result.createObjectStore('media');
   };
   return req(r);
