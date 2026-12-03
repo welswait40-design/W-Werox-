@@ -178,7 +178,7 @@ html.custom-bg body{background:transparent!important}
 /* Поиск музыки */
 nav b svg circle{fill:none}
 nav .scanTab span{display:block;line-height:1.05;white-space:normal}
-#orbBox{position:relative;display:grid;place-items:center;height:250px}
+#orbBox{position:relative;display:grid;place-items:center;height:250px;will-change:transform}
 #orb{--level:0;position:relative;z-index:1;width:150px;height:150px;border:0;border-radius:50%;color:#fff;background:linear-gradient(90deg,#06b6d4,#7c3aed,#ec4899,#06b6d4);background-size:300% 100%;animation:flow 6s linear infinite,breathe 3s ease-in-out infinite;box-shadow:0 0 calc(30px + var(--level)*60px) #7c3aedaa;display:grid;place-items:center;scale:calc(1 + var(--level)*.16);transition:scale .08s}
 #orb svg{width:72px;height:72px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
 #orb .bars{display:none;gap:6px;align-items:center;height:62px}
@@ -215,11 +215,12 @@ nav .scanTab span{display:block;line-height:1.05;white-space:normal}
 #stage{--size:min(72vw,38vh,330px);display:grid;place-items:center;height:calc(var(--size) + 44px);margin:6px 0}
 #stage.swap,#pInfo.swap{animation:slide .45s var(--spring)}
 #stage>*{grid-area:1/1}
-#disc{position:relative;width:var(--size);height:var(--size);border-radius:50%;display:grid;place-items:center;background:repeating-radial-gradient(circle,#15121f 0 3px,#262135 3px 4px);box-shadow:0 22px 60px #000c,0 0 0 6px #ffffff14;animation:spin 9s linear infinite;animation-play-state:paused}
+#disc{position:relative;width:var(--size);height:var(--size);will-change:transform;border-radius:50%;display:grid;place-items:center;background:repeating-radial-gradient(circle,#15121f 0 3px,#262135 3px 4px);box-shadow:0 22px 60px #000c,0 0 0 6px #ffffff14;animation:spin 9s linear infinite;animation-play-state:paused}
 #disc::after{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(transparent 0 12%,#ffffff24 18%,transparent 25% 62%,#ffffff18 68%,transparent 75%)}
 #discArt{width:66%;height:66%;border-radius:50%;background:center/cover}
 #disc i{position:absolute;width:6%;height:6%;border-radius:50%;background:#0c0a16;border:3px solid #ffffffb0;z-index:1}
-.halo{width:var(--size);height:var(--size);border-radius:50%;background:var(--grad);filter:blur(24px);opacity:.25}
+/* Радиальный градиент вместо filter:blur — тот же эффект свечения без дорогого размытия на каждый кадр */
+.halo{width:calc(var(--size) * 1.5);height:calc(var(--size) * 1.5);border-radius:50%;background:radial-gradient(circle,var(--a) 0%,transparent 62%);opacity:.3;will-change:opacity,transform}
 #player.is-playing #disc{animation-play-state:running}
 #player.is-playing .halo{animation:halo 2.2s ease-in-out infinite alternate}#player.is-playing .halo+.halo{animation-delay:-1.1s}
 #wave{display:flex;justify-content:center;align-items:center;gap:4px;height:34px}
@@ -262,10 +263,23 @@ li.cloud .art,li.cloud .main{filter:grayscale(1);opacity:.6}.getList{flex:none}
 @keyframes swing{from{translate:-5px 0}to{translate:5px 0}}
 /* Выбор песен */
 li.picked{border-color:#ec4899;background:#ec489924;box-shadow:0 0 0 2px #ec489966}
-li.picked .art{animation:pop .35s}li[data-id]{position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-li.picked::after{content:'✓';position:absolute;left:4px;top:-6px;width:24px;height:24px;border-radius:50%;background:#ec4899;color:#fff;display:grid;place-items:center;font-size:14px;font-weight:700;animation:pop .35s}
-#pickBar{position:fixed;z-index:6;left:10px;right:10px;bottom:calc(86px + env(safe-area-inset-bottom));max-width:620px;margin:auto;display:flex;align-items:center;gap:6px;padding:10px;border-radius:22px;background:#241d3ae8;backdrop-filter:blur(16px);border:1px solid #ec489988;box-shadow:0 16px 40px #000a;color:#fff}
-#pickBar[hidden]{display:none}#pickBar b{flex:1;min-width:0;padding-left:6px}#pickBar .btn{flex:none;padding:10px 12px}.btn.danger{background:#dc2626;color:#fff;border:0}
+li[data-id]{position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Чекбокс слева: обычно свёрнут в полоску, при выборе плавно раскрывается и не перекрывает сердечко */
+.pickbox{flex:none;width:0;overflow:hidden;display:grid;place-items:center;transition:width .22s var(--spring);color:#fff}
+.pickbox svg{flex:none;width:18px;height:18px;padding:3px;border-radius:50%;border:2px solid var(--line);background:transparent;opacity:0;transition:opacity .15s,background .15s,border-color .15s;box-sizing:content-box}
+body.picking .pickbox{width:30px}
+body.picking .pickbox svg{opacity:1}
+li.picked .pickbox svg{background:#ec4899;border-color:#ec4899}
+li.picked .pickbox svg path{stroke:#fff;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.pickbox svg path{stroke:transparent;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#pickBar{position:fixed;z-index:6;left:10px;right:10px;bottom:calc(86px + env(safe-area-inset-bottom));max-width:620px;margin:auto;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:22px;background:#241d3ae8;backdrop-filter:blur(16px);border:1px solid #ec489988;box-shadow:0 16px 40px #000a;color:#fff}
+#pickBar[hidden]{display:none}#pickBar b{flex:1;min-width:0;padding-left:2px;font-weight:600}
+#pickBar #pickX{flex:none;width:34px;height:34px;border-radius:50%;background:#ffffff1a;border:0;color:#fff;display:grid;place-items:center}
+#pickBar #pickX svg{width:16px;height:16px}
+.pbtn{flex:none;width:40px;height:40px;border-radius:50%;background:#ffffff1a;border:0;color:#fff;display:grid;place-items:center}
+.pbtn svg{width:19px;height:19px}
+.pbtn.danger{background:#dc2626}
+#pickAll{width:auto;border-radius:16px;padding:0 12px;font-size:14px}
 body.picking{padding-bottom:90px}
 [data-theme=light] #pickBar{background:#fffffff2;color:#191429}
 /* 3D */
@@ -277,3 +291,20 @@ body.picking{padding-bottom:90px}
 #tilt #disc{transform:translateZ(40px)}#stage .halo{transform:translateZ(-30px)}
 @keyframes rise3d{from{opacity:0;transform:perspective(700px) translateY(18px) rotateX(-28deg)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+#plView{border:none;border-radius:0;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;padding:0;background:var(--bg);color:inherit}
+#plView::backdrop{background:var(--bg)}
+#plView .plbody{padding:14px;overflow:auto;height:calc(100% - 56px)}
+#plView[open]{display:flex;flex-direction:column}
+#plView .phead{display:flex;align-items:center;gap:10px;padding:14px;font-weight:600}
+#plView #plClose{background:none;border:none;color:inherit}
+
+/* Фон плеера: пластинка (по умолчанию) / крупная обложка / волны / своё видео */
+#bgVideo,#bgWaves{display:none;width:var(--size);height:var(--size);border-radius:28px;object-fit:cover;background:#000}
+#player[data-bgmode="video"] #bgVideo{display:block}
+#player[data-bgmode="video"] #disc,#player[data-bgmode="video"] .halo{display:none}
+#player[data-bgmode="waves"] #bgWaves{display:block}
+#player[data-bgmode="waves"] #disc,#player[data-bgmode="waves"] .halo{display:none}
+#player[data-bgmode="cover"] #disc{animation:none;box-shadow:0 22px 60px #000c}
+#player[data-bgmode="cover"] #disc::after,#player[data-bgmode="cover"] #disc i{display:none}
+#player[data-bgmode="cover"] #discArt{width:100%;height:100%;border-radius:28px}
