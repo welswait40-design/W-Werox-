@@ -557,9 +557,9 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 function fxOf(t) {
   const f = t?.fx || {};
   return { bass: clamp(Number(f.bass) || 0, 0, 12), speed: Number(f.speed) ? clamp(Number(f.speed), 0.5, 1.5) : 0,
-    volume: Number(f.volume) ? clamp(Number(f.volume), 1, 5) : 0, d8: f.d8 ? 1 : 0, clear: f.clear ? 1 : 0 };
+    volume: Number(f.volume) ? clamp(Number(f.volume), 1, 5) : 0, d8: f.d8 ? 1 : 0 };
 }
-const hasFx = f => !!(f.bass || f.speed || f.volume || f.d8 || f.clear);
+const hasFx = f => !!(f.bass || f.speed || f.volume || f.d8);
 const globalVolume = () => clamp(Number(prefs.volume) || 1, 1, 5);
 const volumeOf = t => fxOf(t).volume || globalVolume();
 // Кривая для WaveShaper. Вход уменьшается в range раз, потому что узел принимает только -1..1
@@ -602,49 +602,99 @@ function buildChain(c) {
   const down = gain(1 / RANGE), ceiling = shaper(RANGE, soft(0.5, 0.3));
   join(floor, low, boost, down, ceiling, mix);
 
-  // 8D: звук плавно ходит между ушами, лёгкое эхо добавляет объём
-  const flat = gain(1), around = gain(0), wet = gain(0), out = gain(1);
-  const panner = node('StereoPanner'), turn = node('Oscillator', { frequency: 0.11 }), depth = gain(0.92);
-  join(mix, flat, out);
-  join(mix, panner, around, out);
-  join(turn, depth); depth.connect(panner.pan); turn.start();
+  // 8D: звук плавно ходит между ушами, лёгкое эхо добавляет объём.
+  // Реверб (Convolver) — самый тяжёлый узел для процессора, поэтому он физически
+  // подключается только когда 8D реально включён, а не просто приглушается громкостью —
+  // иначе он молотит постоянно и на слабом/фоновом процессе это звучит как подвисания.
+  const out = gain(1);
+  let d8on = false, turn = null, depth = null;
+  const panner = node('StereoPanner'), around = gain(1.25);
   const room = node('Convolver'), length = Math.floor(c.sampleRate * 1.1), tail = c.createBuffer(2, length, c.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
     const data = tail.getChannelData(ch); let seed = 7 + ch * 31;
     for (let i = 0; i < length; i++) { seed = (seed * 16807) % 2147483647; data[i] = (seed / 1073741823.5 - 1) * Math.pow(1 - i / length, 3); }
   }
   room.buffer = tail;
-  join(panner, room, wet, out);
+  const wet = gain(0.16);
+  panner.connect(around); around.connect(out); panner.connect(room); room.connect(wet); wet.connect(out);
+  function setD8(on) {
+    if (on === d8on) return; d8on = on;
+    if (on) {
+      mix.disconnect(out); mix.connect(panner);
+      turn = node('Oscillator', { frequency: 0.11 }); depth = gain(0.92);
+      turn.connect(depth); depth.connect(panner.pan); turn.start();
+    } else {
+      try { mix.disconnect(panner); } catch {}
+      mix.connect(out);
+      try { turn?.stop(); turn?.disconnect(); depth?.disconnect(); } catch {}
+      turn = depth = null;
+    }
+  }
+  mix.connect(out);
 
   const volumeGain = gain(1);
   const limiter = node('DynamicsCompressor', { threshold: -4, knee: 6, ratio: 8, attack: 0.006, release: 0.25 });
   join(out, volumeGain, limiter, gain(0.5), shaper(2, soft(0.8, 0.18), '4x'), c.destination);
 
-  return { input, volume: volumeGain, boost, around, set({ bass, volume, d8, clear }) {
+  // «Чистый звук» больше не переключатель — лёгкая коррекция тембра встроена всегда
+  mud.gain.value = -2; presence.gain.value = 2; air.gain.value = 3;
+  return { input, volume: volumeGain, boost, around, set({ bass, volume, d8 }) {
     boost.gain.value = Math.pow(10, bass / 20);
-    mud.gain.value = clear ? -2 : 0; presence.gain.value = clear ? 2 : 0; air.gain.value = clear ? 3 : 0;
-    flat.gain.value = d8 ? 0 : 1; around.gain.value = d8 ? 1.25 : 0; wet.gain.value = d8 ? 0.16 : 0;
+    setD8(!!d8);
     volumeGain.gain.value = volume;
   } };
 }
 let actx = null, chain = null, sourceNode = null, processed = null;
 // Звуковая цепочка создаётся только когда впервые понадобилась обработка
+let analyser = null, barEls = null, barsRAF = 0;
 function soundGraph() {
   if (actx) return true;
   try {
     const c = new (window.AudioContext || window.webkitAudioContext)();
     const built = buildChain(c);
     sourceNode = c.createMediaElementSource(audio);
+    // Пока ничего не решили — звук идёт напрямую, без обработки, чтобы не пропасть
+    sourceNode.connect(c.destination); processed = false;
+    // Анализатор слушает звук ДО обработки и ни на что не влияет — только для полоски «сейчас играет»
+    analyser = c.createAnalyser(); analyser.fftSize = 1024; analyser.smoothingTimeConstant = 0.55;
+    sourceNode.connect(analyser);
     c.onstatechange = () => { if (c.state !== 'running' && !audio.paused) c.resume().catch(() => {}); };
     actx = c; chain = built; return true;
   } catch { return false; }
 }
+function startBars() {
+  if (!soundGraph() || !analyser) return;
+  if (!barEls) barEls = [...document.querySelectorAll('#wave i')];
+  $('player').classList.add('live-wave');
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  const prev = new Float32Array(barEls.length);
+  const loop = () => {
+    if (audio.paused || !$('player').open) { barsRAF = 0; $('player').classList.remove('live-wave'); return; }
+    analyser.getByteFrequencyData(data);
+    for (let i = 0; i < barEls.length; i++) {
+      // Квадратичная развёртка: больше полосок приходится на низкие частоты (бас), где удар виднее всего
+      const bin = Math.min(data.length - 1, Math.floor(Math.pow(i / (barEls.length - 1), 2) * data.length * 0.5));
+      const v = data[bin] / 255;
+      const s = prev[i] + (Math.max(0.12, v) - prev[i]) * 0.5; prev[i] = s;
+      barEls[i].style.transform = `scaleY(${s.toFixed(3)})`;
+    }
+    barsRAF = requestAnimationFrame(loop);
+  };
+  cancelAnimationFrame(barsRAF); barsRAF = requestAnimationFrame(loop);
+}
+function stopBars() {
+  cancelAnimationFrame(barsRAF); barsRAF = 0;
+  $('player').classList.remove('live-wave');
+  if (barEls) for (const b of barEls) b.style.transform = '';
+}
+audio.addEventListener('play', () => { if ($('player').open) startBars(); });
+audio.addEventListener('pause', stopBars);
 function applyFx(t) {
   const f = fxOf(t), volume = volumeOf(t);
   // Свой speed меняет и тон, как в sped up / slowed
   audio.preservesPitch = !f.speed;
   audio.defaultPlaybackRate = audio.playbackRate = f.speed || Number(prefs.speed) || 1;
-  const needed = !!(f.bass || f.d8 || f.clear || volume > 1);
+  const needed = !!(f.bass || f.d8 || volume > 1);
   if ((needed || actx) && soundGraph()) {
     chain.set({ ...f, volume });
     // Без эффектов звук идёт напрямую, без фильтров и ограничителя
@@ -656,7 +706,7 @@ function applyFx(t) {
 }
 function fxNote(t) {
   const f = fxOf(t);
-  return [f.bass ? `Bass +${f.bass}` : '', f.d8 ? '8D' : '', f.clear ? '💎' : '', f.speed && f.speed !== 1 ? `×${f.speed}` : '', f.volume ? `🔊 ${Math.round(f.volume * 100)}%` : ''].filter(Boolean).join(' ');
+  return [f.bass ? `Bass +${f.bass}` : '', f.d8 ? '8D' : '', f.speed && f.speed !== 1 ? `×${f.speed}` : '', f.volume ? `🔊 ${Math.round(f.volume * 100)}%` : ''].filter(Boolean).join(' ');
 }
 let fxTrack = null;
 function fxView() {
@@ -668,7 +718,7 @@ function fxView() {
   $('fxOnly').checked = !!f.volume;
   $('fxScope').textContent = tr(f.volume ? 'Эта громкость действует только для этой песни.' : 'Сейчас меняется громкость всех песен без своей настройки.');
   $('loudWarn').hidden = volume <= 2;
-  $('p8d').classList.toggle('active', !!f.d8); $('pClear').classList.toggle('active', !!f.clear);
+  $('p8d').classList.toggle('active', !!f.d8);
   $('hint8d').hidden = !f.d8;
   $('pBass').classList.toggle('active', f.bass >= 8);
   $('pFast').classList.toggle('active', rate === 1.25);
@@ -691,13 +741,12 @@ function openFx(t) {
 }
 // Бас и скорость можно сочетать, например Bass boosted + Speed up
 // Bass boosted: усиливает бас, поднимает громкость песни и включает чистый звук. Повторное нажатие всё возвращает
-$('pBass').onclick = () => fxOf(fxTrack).bass >= 8 ? setFx({ bass: 0, volume: 0, clear: 0 })
-  : setFx({ bass: 10, clear: 1, volume: globalVolume() >= 1.5 ? 0 : 1.5 });
+$('pBass').onclick = () => fxOf(fxTrack).bass >= 8 ? setFx({ bass: 0, volume: 0 })
+  : setFx({ bass: 10, volume: globalVolume() >= 1.5 ? 0 : 1.5 });
 $('pFast').onclick = () => setFx({ speed: fxOf(fxTrack).speed === 1.25 ? 0 : 1.25 });
 $('pSlow').onclick = () => setFx({ speed: fxOf(fxTrack).speed === 0.8 ? 0 : 0.8 });
-$('pNone').onclick = () => { $('autoText').textContent = ''; setFx({ bass: 0, speed: 0, volume: 0, d8: 0, clear: 0 }); };
+$('pNone').onclick = () => { $('autoText').textContent = ''; setFx({ bass: 0, speed: 0, volume: 0, d8: 0 }); };
 $('p8d').onclick = () => setFx({ d8: fxOf(fxTrack).d8 ? 0 : 1 });
-$('pClear').onclick = () => setFx({ clear: fxOf(fxTrack).clear ? 0 : 1 });
 $('pAuto').onclick = () => autoSetup(fxTrack);
 
 /* --- Авто-настройка: разбор самой песни на телефоне, без интернета --- */
@@ -754,7 +803,7 @@ async function autoSetup(t) {
     if (fxTrack !== t) return;
     // Если общая громкость уже выше нужной, она не понижается
     const volume = Math.max(result.volume, globalVolume());
-    await setFx({ bass: result.bass, clear: 1, volume: volume > globalVolume() ? volume : 0 });
+    await setFx({ bass: result.bass, volume: volume > globalVolume() ? volume : 0 });
     showBassMap(result.map);
     $('autoText').textContent = tr('{0}. Поставил: бас +{1} дБ, громкость {2}%, чистый звук.', tr(result.kind), result.bass, Math.round(volume * 100));
   } catch { if (fxTrack === t) $('autoText').textContent = tr('Не получилось проанализировать этот файл.'); }
@@ -989,6 +1038,7 @@ $('bgVideoRemove').onclick = async () => {
 function openPlayer() {
   if (!byId(queue[pos])) return;
   playerView(); repeatView(); $('player').showModal(); bgModeView();
+  if (!audio.paused) startBars();
 }
 $('cover').onclick = $('info').onclick = openPlayer;
 function slideTo(d) {
@@ -1797,7 +1847,7 @@ async function createPl(name, ids = []) {
   const p = { id: uid(), name, ids };
   await savePl(p); playlists.push(p); openPl = p.id; render();
 }
-$('player').addEventListener('close', () => { $('bgVideo').pause(); cancelAnimationFrame(wavesRAF); wavesRAF = 0; });
+$('player').addEventListener('close', () => { $('bgVideo').pause(); cancelAnimationFrame(wavesRAF); wavesRAF = 0; stopBars(); });
 $('plView').addEventListener('close', () => { openPl = null; render(); });
 $('newPl').onclick = () => { const n = (prompt(tr('Название плейлиста:')) || '').trim(); if (n) createPl(n); };
 $('playPl').onclick = () => playList(playlists.find(p => p.id === openPl).ids);
@@ -2047,6 +2097,17 @@ async function requestWakeLock() {
 function releaseWakeLock() { wakeLockObj?.release?.().catch(() => {}); wakeLockObj = null; }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !audio.paused) requestWakeLock(); });
 audio.addEventListener('play', requestWakeLock);
+// После возврата из другого приложения или включения экрана браузер мог «заморозить» звук и таймеры —
+// как только вкладка снова видима, сразу оживляем контекст и анимации, чтобы не было подвисаний
+function wakeUpPlayback() {
+  if (actx && actx.state !== 'running') actx.resume().catch(() => {});
+  if (!audio.paused) {
+    if ($('player').open) { startBars(); if (prefs.bgMode === 'waves') drawWaves(); }
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeUpPlayback(); });
+window.addEventListener('pageshow', wakeUpPlayback);
+window.addEventListener('focus', wakeUpPlayback);
 audio.addEventListener('pause', releaseWakeLock);
 $('lang').value = lang;
 $('lang').onchange = e => {

@@ -226,6 +226,8 @@ nav .scanTab span{display:block;line-height:1.05;white-space:normal}
 #wave{display:flex;justify-content:center;align-items:center;gap:4px;height:34px}
 #wave i{width:4px;height:100%;border-radius:3px;background:linear-gradient(#fff,var(--b));transform:scaleY(.12);transition:transform .3s}
 #player.is-playing #wave i{animation:wave .6s ease-in-out infinite alternate}
+/* Пока реально играет звук — полоски двигает живой анализ баса, а не случайная CSS-анимация */
+#player.live-wave #wave i{animation:none;transition:transform .07s linear}
 #pInfo h3{margin:10px 0 2px;font-size:21px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #pInfo p,#repeatLabel{margin:0;color:#ffffffb0}#repeatLabel{font-size:13px;margin-bottom:8px}
 #player .times{color:#ffffffb0}#player #seek{margin:14px 0 4px}
@@ -275,8 +277,10 @@ li.picked .pickbox svg path{stroke:#fff;stroke-width:3;fill:none;stroke-linecap:
 #pickBar{position:fixed;z-index:6;left:10px;right:10px;bottom:calc(86px + env(safe-area-inset-bottom));max-width:620px;margin:auto;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:22px;background:#241d3ae8;backdrop-filter:blur(16px);border:1px solid #ec489988;box-shadow:0 16px 40px #000a;color:#fff}
 #pickBar[hidden]{display:none}#pickBar b{flex:1;min-width:0;padding-left:2px;font-weight:600}
 #pickBar #pickX{flex:none;width:34px;height:34px;border-radius:50%;background:#ffffff1a;border:0;color:#fff;display:grid;place-items:center}
-#pickBar #pickX svg{width:16px;height:16px}
-.pbtn{flex:none;width:40px;height:40px;border-radius:50%;background:#ffffff1a;border:0;color:#fff;display:grid;place-items:center}
+#pickBar #pickX svg{width:16px;height:16px;stroke:#fff}
+.pbtn{flex:none;width:40px;height:40px;border-radius:50%;background:#ffffff1a;border:0;color:#fff;display:grid;place-items:center;stroke:#fff}
+/* У этих иконок не было явной обводки — без неё путь рисуется чёрной заливкой по умолчанию и выглядит криво */
+.pbtn svg,#pickBar #pickX svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .pbtn svg{width:19px;height:19px}
 .pbtn.danger{background:#dc2626}
 #pickAll{width:auto;border-radius:16px;padding:0 12px;font-size:14px}
